@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peer Review · นักศึกษา</title>
+<script src="config.js"></script>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0B2B6B;--blue:#1F4FB4;--blue-d:#183F94;--tint:#F3F7FE;--tint2:#E4EDFC;--line:#D8E3F6;--ink:#0F1E3D;--muted:#5A6B8D;--orange:#F7931E;--err:#B42318;--ok:#1E8E5A;--warn:#B26A00}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--tint);color:var(--ink);font:15px/1.55 'Noto Sans Thai',system-ui,sans-serif;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}button{cursor:pointer}h2,h3{margin:0}
+.muted,.hint{color:var(--muted)}.hint{font-size:13px}.err{color:var(--err)}.hide{display:none!important}
+.top{background:var(--navy);color:#fff;border-bottom:3px solid var(--orange);padding:12px 16px}
+.top b{display:block;font-size:16px}.top span{font-size:12px;opacity:.8}
+.wrap{max-width:560px;margin:0 auto;padding:16px 16px 80px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chip{display:inline-block;border-radius:99px;padding:2px 10px;font-size:12.5px;font-weight:600;background:var(--tint2);color:var(--blue)}
+.chip.ok{background:#E3F4EC;color:var(--ok)}.chip.warn{background:#FFF4E5;color:var(--warn)}
+.btn{background:var(--blue);color:#fff;border:0;border-radius:10px;padding:11px 16px;font-weight:600}
+.btn.ghost{background:#fff;color:var(--blue);border:1px solid var(--line)}.btn.small{padding:7px 12px;font-size:13.5px}
+.btn.full{width:100%}.btn[disabled]{opacity:.55}
+.in{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.in.otp{text-align:center;font-size:24px;letter-spacing:8px}
+.field{margin-bottom:12px}.field label{display:block;font-weight:600;font-size:14px;margin-bottom:4px}
+.tabs{display:flex;gap:6px;margin:10px 0}.tab{flex:1;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;font-weight:600;color:var(--muted)}.tab.on{background:var(--blue);border-color:var(--blue);color:#fff}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;border-radius:10px;padding:10px 16px;max-width:90%;z-index:9}
+</style>
+</head>
+<body>
+<div class="top"><b>Peer Review</b><span>ระบบนำเสนองานและประเมินผลงาน · FMS CMRU</span></div>
+<div class="wrap" id="app"><div class="muted">กำลังเข้าสู่ระบบ…</div></div>
+<div id="toast" class="hide"></div>
+<script>
+var API_URL=(window.PEER_CONFIG||{}).API_URL||'',LIFF_ID=(window.PEER_CONFIG||{}).LIFF_ID||'';
+var S={token:'',idToken:'',sid:'',name:'',rounds:[],join:new URLSearchParams(location.search).get('r')||''};
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function toast(m){var t=$('toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toast.t);toast.t=setTimeout(function(){t.classList.add('hide')},3500)}
+function setApp(h){try{document.activeElement&&document.activeElement.blur()}catch(e){}$('app').innerHTML=h}
+function api(fn){var a=[].slice.call(arguments,1);
+  return fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'api',fn:fn,args:a})})
+   .then(function(r){return r.json()}).then(function(j){if(!j.ok){if(/AUTH_REQUIRED/.test(j.error||''))return reenter().then(function(){return api.apply(null,[fn].concat(a.map(function(x,i){return i===0&&x===S.oldToken?S.token:x})))});throw new Error(j.error||'เกิดข้อผิดพลาด')}return j.data})}
+function call(fn){var a=[].slice.call(arguments,1);S.oldToken=S.token;return api.apply(null,[fn,S.token].concat(a))}
+function busy(btn,p){if(btn)btn.disabled=true;return p.then(function(v){if(btn)btn.disabled=false;return v},function(e){if(btn)btn.disabled=false;toast(e.message);throw e})}
+function reenter(){return api('api_stuEnter',liff.getIDToken(),'LIFF').then(function(r){if(r.status!=='ok')throw new Error('ต้องผูกบัญชีใหม่');S.token=r.token})}
+function start(){
+  if(!API_URL||!LIFF_ID){setApp('<div class="card err">ยังไม่ได้ตั้งค่า API_URL / LIFF_ID ใน config.js</div>');return}
+  liff.init({liffId:LIFF_ID}).then(function(){
+    if(!liff.isLoggedIn()){liff.login({redirectUri:location.href});return}
+    return api('api_stuEnter',liff.getIDToken(),'LIFF').then(function(r){
+      if(r.status==='ok'){S.token=r.token;S.sid=r.student_id;S.name=r.name;home()}else linkStep1();
+    });
+  }).catch(function(e){setApp('<div class="card err">'+esc(e.message||e)+'</div>')});
+}
+function linkStep1(){
+  setApp('<div class="card"><h3>ผูกบัญชีนักศึกษา</h3><p class="hint">ครั้งแรกเท่านั้น ระบบจะส่งรหัส 6 หลักไปที่อีเมลมหาวิทยาลัยของคุณ (รหัสนักศึกษา@g.cmru.ac.th)</p>'+
+   '<div class="field"><label>รหัสนักศึกษา</label><input class="in" id="sid" inputmode="numeric" maxlength="8" autocomplete="off"><div class="hint">เลข 8 หลัก</div></div><button class="btn full" id="go">ขอรหัส</button></div>');
+  $('go').onclick=function(){var sid=$('sid').value.replace(/\s/g,'');
+    busy($('go'),api('api_stuLinkRequest',liff.getIDToken(),sid)).then(function(r){linkStep2(sid,r)})};
+}
+function linkStep2(sid,r){
+  setApp('<div class="card"><h3>กรอกรหัส</h3><p class="hint">ส่งรหัสไปที่ '+esc(r.mask)+' แล้ว (ถ้ามีรหัสนี้ในระบบ) รหัสใช้ได้ '+r.minutes+' นาที เปิดอีเมลด้วยบัญชี @g.cmru.ac.th</p>'+
+   '<div class="field"><input class="in otp" id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div><button class="btn full" id="ok">ยืนยัน</button><p><button class="btn ghost small" id="back">กลับไปแก้รหัสนักศึกษา</button></p></div>');
+  $('ok').onclick=function(){busy($('ok'),api('api_stuLinkVerify',liff.getIDToken(),sid,$('code').value,'LIFF')).then(function(r){S.token=r.token;S.sid=r.student_id;S.name=r.name;home()})};
+  $('back').onclick=linkStep1;
+}
+function home(){
+  setApp('<div class="muted">กำลังโหลด…</div>');
+  call('api_myRounds').then(function(d){
+    S.rounds=d.rounds;
+    var joinMsg='';
+    var p=S.join?call('api_join',S.join).then(function(j){joinMsg='<div class="card" style="border-color:var(--ok)"><b class="ok" style="color:var(--ok)">เข้าร่วมแล้ว</b><div class="hint">'+esc(j.round_name)+' · กลุ่ม '+esc(j.group)+' · รอผู้สอนเริ่มการให้คะแนน (ส่วนให้คะแนนจะเปิดในขั้นถัดไป)</div></div>'}).catch(function(e){joinMsg='<div class="card err">'+esc(e.message)+'</div>'}):Promise.resolve();
+    return p.then(function(){draw(d,joinMsg)});
+  }).catch(function(e){setApp('<div class="card err">'+esc(e.message)+'</div>')});
+}
+function draw(d,joinMsg){
+  var h='<div class="hint" style="margin-bottom:8px">'+esc(d.student_id)+' · '+esc(d.name)+'</div>'+(joinMsg||'');
+  if(!d.rounds.length)h+='<div class="card muted">ยังไม่มีรอบนำเสนอที่คุณอยู่ในรายชื่อ</div>';
+  d.rounds.forEach(function(r,i){
+    var s=r.submission;
+    h+='<div class="card" id="c'+i+'"><div class="row"><b>'+esc(r.round_name)+'</b><span class="chip '+(s?'ok':'warn')+'">'+(s?'ส่งงานแล้ว':'ยังไม่ส่งงาน')+'</span></div>'+
+     '<div class="hint">'+esc(r.course)+(r.section?' · กลุ่มเรียน '+esc(r.section):'')+'</div>'+
+     '<div style="margin-top:6px"><b>กลุ่ม '+esc(r.group)+'</b><div class="hint">'+r.members.map(esc).join(' · ')+'</div></div>'+
+     (s?'<div style="margin-top:8px">'+(s.kind==='file'?'ไฟล์ '+esc(s.file_name):'ลิงก์')+' · <a href="'+esc(s.url)+'" target="_blank" rel="noopener">เปิดดู</a><div class="hint">ส่งโดย '+esc(s.by_name)+'</div></div>':'')+
+     (r.can_submit?'<div class="tabs"><button class="tab on" data-i="'+i+'" data-m="l">ส่งลิงก์</button><button class="tab" data-i="'+i+'" data-m="f">อัปโหลดไฟล์</button></div><div id="f'+i+'"></div>'+(s?'<button class="btn ghost small" data-del="'+i+'">ลบงานที่ส่ง</button>':''):'<div class="hint">รอบนี้ปิดแล้ว</div>')+'</div>';
+  });
+  setApp(h);
+  d.rounds.forEach(function(r,i){if(r.can_submit)form(i,'l')});
+  [].forEach.call(document.querySelectorAll('.tab'),function(t){t.onclick=function(){var i=t.dataset.i;[].forEach.call(document.querySelectorAll('#c'+i+' .tab'),function(x){x.classList.remove('on')});t.classList.add('on');form(i,t.dataset.m)}});
+  [].forEach.call(document.querySelectorAll('[data-del]'),function(b){b.onclick=function(){if(!confirm('ลบงานที่ส่งของกลุ่ม?'))return;var r=S.rounds[b.dataset.del];busy(b,call('api_clearSubmission',r.round_id)).then(home)}});
+}
+function form(i,m){
+  var r=S.rounds[i],box=$('f'+i);
+  if(m==='l'){
+    box.innerHTML='<div class="field"><label>ลิงก์งานนำเสนอ</label><input class="in" id="u'+i+'" placeholder="https://" autocomplete="off"><div class="hint">Canva หรือ Google Drive/Slides ที่ตั้งเป็น "ทุกคนที่มีลิงก์ดูได้"</div></div><button class="btn full" id="b'+i+'">ส่งลิงก์</button>';
+    $('b'+i).onclick=function(){busy($('b'+i),call('api_submitLink',r.round_id,$('u'+i).value.trim())).then(function(){toast('ส่งแล้ว');home()})};
+  }else{
+    box.innerHTML='<div class="field"><label>ไฟล์ PDF หรือ PPTX</label><input class="in" type="file" id="u'+i+'" accept=".pdf,.pptx"><div class="hint">ขนาดไม่เกิน 10 MB</div></div><button class="btn full" id="b'+i+'">อัปโหลด</button>';
+    $('b'+i).onclick=function(){
+      var f=$('u'+i).files[0];if(!f){toast('เลือกไฟล์ก่อน');return}
+      if(f.size>10*1048576){toast('ไฟล์ใหญ่เกิน 10 MB');return}
+      var b=$('b'+i);b.disabled=true;b.textContent='กำลังอัปโหลด…';
+      var fr=new FileReader();fr.onload=function(){
+        var b64=String(fr.result).split(',')[1]||'';
+        call('api_submitFile',r.round_id,f.name,b64).then(function(){toast('อัปโหลดแล้ว');home()},function(e){b.disabled=false;b.textContent='อัปโหลด';toast(e.message)});
+      };fr.onerror=function(){b.disabled=false;b.textContent='อัปโหลด';toast('อ่านไฟล์ไม่ได้')};fr.readAsDataURL(f);
+    };
+  }
+}
+start();
+</script>
+</body>
+</html>

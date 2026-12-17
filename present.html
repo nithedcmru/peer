@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peer Review · หน้าฉาย</title>
+<script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0B2B6B;--blue:#1F4FB4;--tint:#F3F7FE;--line:#D8E3F6;--ink:#0F1E3D;--muted:#5A6B8D;--orange:#F7931E;--ok:#1E8E5A;--err:#B42318}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:#0A1A3F;color:#fff;font:16px/1.5 'Noto Sans Thai',system-ui,sans-serif;overflow:hidden}
+button{font:inherit;cursor:pointer}.hide{display:none!important}.muted{opacity:.7}
+#top{position:absolute;left:0;right:0;top:0;height:52px;background:var(--navy);border-bottom:3px solid var(--orange);display:flex;align-items:center;gap:12px;padding:0 14px;z-index:5}
+#top b{font-size:17px}#top .sp{flex:1}
+.chip{border-radius:99px;padding:3px 12px;font-size:14px;font-weight:600;background:rgba(255,255,255,.15);white-space:nowrap}
+.tg{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:99px;padding:5px 14px}
+#stage{position:absolute;left:0;right:0;top:52px;bottom:0;display:flex}
+#file{flex:1;min-width:0;background:#fff;position:relative}
+#file iframe{width:100%;height:100%;border:0;display:block}
+#side{width:300px;background:var(--navy);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center}
+#side.big{width:100%;gap:14px}
+#qr{background:#fff;padding:12px;border-radius:14px;line-height:0}#qr img{width:100%;height:auto;max-width:260px}
+#side.big #qr img{max-width:min(46vh,380px)}
+.code{font-size:44px;font-weight:700;letter-spacing:10px;color:#FFD28A}#side.big .code{font-size:64px}
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--ink);text-align:center;padding:20px}
+.empty a{background:var(--blue);color:#fff;border-radius:10px;padding:12px 20px;text-decoration:none;font-weight:600}
+#ctl{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:10px;background:rgba(10,26,63,.92);border:1px solid rgba(255,255,255,.25);border-radius:99px;padding:8px 10px;z-index:6;transition:opacity .4s}
+#ctl.fade{opacity:0;pointer-events:none}
+#ctl button,.cb{background:var(--blue);color:#fff;border:0;border-radius:99px;padding:10px 18px;font-weight:600}
+#ctl button.g,.cb.g{background:rgba(255,255,255,.14)}#ctl button[disabled],.cb[disabled]{opacity:.4}
+#msg{position:absolute;left:50%;top:64px;transform:translateX(-50%);background:#222;color:#fff;border-radius:10px;padding:8px 14px;z-index:9}
+/* หน้าควบคุมมือถือ */
+#remote{position:absolute;inset:0;background:var(--tint);color:var(--ink);overflow:auto;padding:16px}
+#remote .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+#remote .cb{width:100%;margin-bottom:8px;border-radius:12px;padding:14px}
+#remote .cb.g{background:#fff;color:var(--blue);border:1px solid var(--line)}
+#remote .big{font-size:28px;font-weight:700;color:var(--navy)}#remote .code{color:var(--navy);font-size:52px;text-align:center}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+var API_URL=(window.PEER_CONFIG||{}).API_URL||'';
+var P=(location.hash||'').replace('#','').split('.'),RID=P[0]||'',KEY=P[1]||'',REMOTE=P[2]==='c';
+var S={d:null,can:false,qrUntil:0,lastQr:null,token:'',busy:false};
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function api(fn){var a=[].slice.call(arguments,1);
+  return fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'api',fn:fn,args:a})})
+   .then(function(r){return r.json()}).then(function(j){if(!j.ok)throw new Error(j.error||'เกิดข้อผิดพลาด');return j.data})}
+function msg(t){var m=$('msg');if(!m){m=document.createElement('div');m.id='msg';document.body.appendChild(m)}m.textContent=t;m.classList.remove('hide');clearTimeout(msg.t);msg.t=setTimeout(function(){m.classList.add('hide')},3000)}
+function ls(){try{return localStorage.getItem('peer_token')||''}catch(e){return ''}}
+function qrImg(url){var q=qrcode(0,'M');q.addData(url);q.make();return q.createImgTag(6,0)}
+function boot(){
+  if(!API_URL||!RID||!KEY){$('app').innerHTML='<div style="padding:30px">ลิงก์หน้าฉายไม่ถูกต้อง (เปิดจากแท็บ "นำเสนอ" ในหน้ารอบประเมิน)</div>';return}
+  S.token=ls();
+  var chk=S.token?api('api_canControl',S.token,RID).then(function(){S.can=true},function(){S.can=false}):Promise.resolve();
+  chk.then(function(){return poll()}).then(function(){setInterval(poll,REMOTE?2000:3000)});
+  document.addEventListener('keydown',onKey);
+  document.addEventListener('mousemove',wake);document.addEventListener('touchstart',wake);
+}
+function poll(){
+  if(S.busy)return Promise.resolve();
+  return api('api_present',RID,KEY).then(function(d){
+    var changed=!S.d||S.d.group!==d.group||S.d.started!==d.started||S.d.embed!==d.embed||S.d.scoring!==d.scoring||S.d.show_qr!==d.show_qr||S.d.waiting!==d.waiting||S.d.index!==d.index;
+    if(S.d&&d.show_qr&&!S.d.show_qr)S.qrUntil=Date.now()+60000;
+    if(S.d&&!d.show_qr)S.qrUntil=0;
+    S.d=d;if(changed||!$('app').firstChild)draw();
+  }).catch(function(e){if(!S.d)$('app').innerHTML='<div style="padding:30px">'+esc(e.message)+'</div>'});
+}
+function panelHtml(big){var d=S.d;
+  return '<div id="side" class="'+(big?'big':'')+'"><div class="muted">'+(big?'สแกนเพื่อเข้าร่วมประเมิน':'เข้าร่วมประเมิน')+'</div>'+
+   (d.join_url?'<div id="qr">'+qrImg(d.join_url)+'</div>':'<div class="muted">ยังไม่ได้ตั้งค่า liff_id</div>')+
+   '<div class="muted">หรือกรอกรหัสห้อง</div><div class="code">'+esc(d.room_code)+'</div>'+
+   (big?'<div class="chip">เข้ามารอแล้ว '+d.waiting+' คน จากรายชื่อ '+d.total+'</div>':'')+'</div>';
+}
+function draw(){
+  var d=S.d;if(!d)return;
+  if(REMOTE){drawRemote();return}
+  var showPanel=!d.started||(d.show_qr&&Date.now()<S.qrUntil+1);
+  var h='<div id="top"><b>Peer Review</b><span class="muted">'+esc(d.round_name)+'</span><span class="sp"></span>'+
+    (d.started?'<span class="chip">กลุ่ม '+esc(d.group)+' ('+(d.index+1)+'/'+d.count+')</span><span class="chip">เข้ามารอแล้ว '+d.waiting+'/'+d.total+'</span>'+(d.scoring?'<span class="chip" style="background:var(--ok)">เปิดรับคะแนน</span>':'<span class="chip">ปิดรับคะแนน</span>'):'')+
+    (d.started?'<button class="tg" id="tg">QR / รหัส</button>':'')+'</div><div id="stage">';
+  if(!d.started){h+=panelHtml(true)}
+  else{
+    h+='<div id="file">'+(d.embed?'<iframe src="'+esc(d.embed)+'" allow="fullscreen" allowfullscreen></iframe>':
+      '<div class="empty">'+(d.has_file?'<div style="font-size:22px;font-weight:600">กลุ่ม '+esc(d.group)+'</div><div>ไฟล์นี้แสดงในหน้านี้ไม่ได้</div>'+(d.open_url?'<a href="'+esc(d.open_url)+'" target="_blank" rel="noopener">เปิดงานในแท็บใหม่</a>':''):
+      '<div style="font-size:22px;font-weight:600">กลุ่ม '+esc(d.group)+' ยังไม่ได้ส่งงาน</div><div class="muted" style="color:var(--muted)">'+d.members.map(esc).join(' · ')+'</div>')+'</div>')+'</div>'+(showPanel?panelHtml(false):'');
+  }
+  h+='</div>';
+  if(S.can)h+='<div id="ctl">'+ctlButtons()+'</div>';
+  $('app').innerHTML=h;
+  if($('tg'))$('tg').onclick=toggleQr;
+  bindCtl();wake();
+  clearTimeout(draw.t);if(showPanel&&d.started)draw.t=setTimeout(function(){if(S.can)act('qr',false);else{S.qrUntil=0;S.d.show_qr=false;draw()}},Math.max(500,S.qrUntil-Date.now()));
+}
+function ctlButtons(){var d=S.d;
+  if(!d.started)return '<button data-a="start">เริ่มนำเสนอ</button>';
+  return '<button class="g" data-a="prev"'+(d.index<=0?' disabled':'')+'>‹ กลุ่มก่อนหน้า</button><button class="g" data-a="scoring">'+(d.scoring?'ปิดรับคะแนน':'เปิดรับคะแนน')+'</button><button data-a="next"'+(d.index>=d.count-1?' disabled':'')+'>กลุ่มถัดไป ›</button>';
+}
+function bindCtl(){[].forEach.call(document.querySelectorAll('[data-a]'),function(b){b.onclick=function(){var a=b.dataset.a;act(a,a==='scoring'?!S.d.scoring:undefined)}})}
+function act(a,arg){
+  if(!S.can||S.busy)return;S.busy=true;
+  api('api_liveSet',S.token,RID,a,arg).then(function(d){S.busy=false;if(a==='qr'&&arg){S.qrUntil=Date.now()+60000}if(a==='qr'&&!arg)S.qrUntil=0;S.d=d;draw()},function(e){S.busy=false;msg(e.message)});
+}
+function toggleQr(){
+  if(S.can){act('qr',!S.d.show_qr);return}
+  if(Date.now()<S.qrUntil){S.qrUntil=0;S.d.show_qr=false}else{S.qrUntil=Date.now()+60000;S.d.show_qr=true}draw();
+}
+function onKey(e){
+  if(e.key==='q'||e.key==='Q'){if(S.d&&S.d.started)toggleQr();return}
+  if(!S.can||!S.d||!S.d.started)return;
+  if(e.key==='ArrowRight'&&S.d.index<S.d.count-1)act('next');else if(e.key==='ArrowLeft'&&S.d.index>0)act('prev');
+}
+function wake(){var c=$('ctl');if(!c)return;c.classList.remove('fade');clearTimeout(wake.t);wake.t=setTimeout(function(){c.classList.add('fade')},3500)}
+function drawRemote(){
+  var d=S.d,h='<div id="remote"><div class="card"><div class="muted" style="color:var(--muted)">'+esc(d.round_name)+'</div>';
+  if(!S.can){h+='<p>ต้องเข้าสู่ระบบผู้สอนบนเครื่องนี้ก่อน: เปิดหน้า Peer แล้วล็อกอิน จากนั้นรีเฟรชหน้านี้</p></div></div>';$('app').innerHTML=h;return}
+  if(!d.started)h+='<div class="big">ยังไม่เริ่ม</div></div><button class="cb" data-a="start">เริ่มนำเสนอ</button>';
+  else{
+    h+='<div class="big">กลุ่ม '+esc(d.group)+' <span style="font-size:16px;font-weight:400">('+(d.index+1)+'/'+d.count+')</span></div><div>'+d.members.map(esc).join(' · ')+'</div>'+
+      '<div style="margin-top:8px">'+(d.has_file?'ส่งงานแล้ว':'<b style="color:var(--err)">ยังไม่ได้ส่งงาน</b>')+' · เข้ามารอแล้ว '+d.waiting+'/'+d.total+'</div></div>'+
+      '<button class="cb" data-a="next"'+(d.index>=d.count-1?' disabled':'')+'>กลุ่มถัดไป ›</button><button class="cb g" data-a="prev"'+(d.index<=0?' disabled':'')+'>‹ กลุ่มก่อนหน้า</button>'+
+      '<button class="cb g" data-a="scoring">'+(d.scoring?'ปิดรับคะแนน':'เปิดรับคะแนน')+'</button>'+
+      '<button class="cb g" id="rq">'+(d.show_qr?'ซ่อน QR บนจอ':'แสดง QR บนจอ')+'</button><button class="cb g" id="rc">แสดงรหัสห้อง</button><div id="codebox"></div><button class="cb g" data-a="stop">จบการนำเสนอ</button>';
+  }
+  h+='</div>';$('app').innerHTML=h;bindCtl();
+  if($('rq'))$('rq').onclick=function(){act('qr',!S.d.show_qr)};
+  if($('rc'))$('rc').onclick=function(){$('codebox').innerHTML='<div class="card"><div class="code">'+esc(d.room_code)+'</div><div style="text-align:center;color:var(--muted)">รหัสห้อง</div></div>'};
+}
+boot();
+</script>
+</body>
+</html>
