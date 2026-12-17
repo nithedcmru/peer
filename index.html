@@ -263,12 +263,12 @@ function viewHome_form(c){
 function viewRound(id){
   setApp('<div class="wrap"><div id="rb" class="muted">กำลังโหลด…</div></div>');
   call('api_round',id).then(function(r){
-    var h=bar(r.name,'#/course/'+r.course_id)+'<div class="tabs"><button class="tab on" data-t="roster">รายชื่อกลุ่ม</button><button class="tab" data-t="crit">เกณฑ์</button><button class="tab" data-t="live">นำเสนอ</button><button class="tab" data-t="set">ตั้งค่า</button></div><div id="pane"></div>';
+    var h=bar(r.name,'#/course/'+r.course_id)+'<div class="tabs"><button class="tab on" data-t="roster">รายชื่อกลุ่ม</button><button class="tab" data-t="crit">เกณฑ์</button><button class="tab" data-t="live">นำเสนอ</button><button class="tab" data-t="res">ผลคะแนน</button><button class="tab" data-t="set">ตั้งค่า</button></div><div id="pane"></div>';
     document.querySelector('.wrap').innerHTML=h;
     [].forEach.call(document.querySelectorAll('.tab'),function(t){t.onclick=function(){[].forEach.call(document.querySelectorAll('.tab'),function(x){x.classList.remove('on')});t.classList.add('on');pane(t.dataset.t)}});
     pane('roster');
     function pane(w){
-      if(w==='roster')paneRoster(r);else if(w==='crit')paneCrit(r);else if(w==='live')paneLive(r);else paneSet(r);
+      if(w==='roster')paneRoster(r);else if(w==='crit')paneCrit(r);else if(w==='live')paneLive(r);else if(w==='res')paneRes(r);else paneSet(r);
     }
   }).catch(function(e){toast(e.message)});
 }
@@ -374,12 +374,42 @@ function paneLive(r){
     $('cpl').onclick=function(){try{navigator.clipboard.writeText(base);toast('คัดลอกแล้ว')}catch(e){toast('คัดลอกไม่ได้ กรุณาคัดลอกจากปุ่มเปิดหน้าฉาย')}};
   }).catch(function(e){var pn=$('pane');if(pn&&pn===pn0)pn.innerHTML='<div class="err">'+esc(e&&e.message||e)+'</div>';toast('นำเสนอ: '+(e&&e.message||e))});
 }
+
+function paneRes(r){
+  var pn0=$('pane');if(!pn0)return;pn0.innerHTML='<div class="muted">กำลังโหลด…</div>';
+  call('api_results',r.round_id).then(function(d){
+    var pn=$('pane');if(!pn||pn!==pn0)return;
+    var scored=d.groups.filter(function(g){return g.avg!==null}).length,unv=0;d.groups.forEach(function(g){unv+=g.n_unverified});
+    var h='<div class="card"><div class="row"><b>สรุปคะแนนเพื่อนประเมิน</b><span class="chip '+(d.published?'ok':'gray')+'">'+(d.published?'เผยแพร่ให้นักศึกษาแล้ว':'ยังไม่เผยแพร่')+'</span></div>'+
+     '<div class="hint" style="margin:4px 0 8px">คะแนนเฉลี่ยถ่วงน้ำหนักเต็ม 5 · '+scored+'/'+d.groups.length+' กลุ่มมีคะแนน'+(unv?' · มีคะแนนไม่ยืนยันตัวตน '+unv+' รายการ ('+(d.count_unverified?'นับรวมอยู่':'ไม่ได้นับ')+' ตั้งได้ที่แท็บตั้งค่า)':'')+'</div>'+
+     '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:14px"><tr style="text-align:left;color:var(--muted)"><th style="padding:6px">กลุ่ม</th><th>จำนวน</th>'+d.criteria.map(function(c,i){return '<th title="'+esc(c.name)+'">ข้อ '+(i+1)+'</th>'}).join('')+'<th>เฉลี่ย</th></tr>'+
+     d.groups.map(function(g){return '<tr style="border-top:1px solid var(--line)"><td style="padding:6px"><b>'+esc(g.group)+'</b></td><td>'+g.n_counted+(g.n_unverified?'<span class="hint"> (+'+g.n_unverified+')</span>':'')+'</td>'+g.crit.map(function(v){return '<td>'+(v==null?'-':v.toFixed(2))+'</td>'}).join('')+(g.crit.length?'':'')+'<td><b>'+(g.avg==null?'-':g.avg.toFixed(2))+'</b></td></tr>'}).join('')+'</table></div>'+
+     '<div class="hint" style="margin-top:6px">'+d.criteria.map(function(c,i){return 'ข้อ '+(i+1)+' = '+esc(c.name)+' ('+c.weight+'%)'}).join(' · ')+'</div></div>'+
+     '<div class="card"><b>ส่งออก / เผยแพร่</b><div class="field" style="margin-top:8px"><label>คะแนนเต็มที่จะส่งออก</label><div class="hint">ระบบแปลงจากเต็ม 5 ให้ เช่น เต็ม 10 หรือ 20</div><input class="in" id="fm" type="number" min="1" value="5" style="max-width:120px"></div>'+
+     '<div class="row" style="justify-content:flex-start;flex-wrap:wrap;gap:8px"><button class="btn small" id="cpy">คัดลอก (รหัส, คะแนน)</button><button class="btn ghost small" id="csv">ดาวน์โหลด CSV</button><button class="btn ghost small" id="rf">รีเฟรช</button></div>'+
+     '<div style="margin-top:12px"><button class="btn '+(d.published?'danger':'')+'" id="pb">'+(d.published?'ยกเลิกการเผยแพร่':'เผยแพร่ผลให้นักศึกษา')+'</button><div class="hint" style="margin-top:4px">เมื่อเผยแพร่ นักศึกษาในรอบนี้จะเห็นคะแนนเฉลี่ยของทุกกลุ่ม (ไม่เห็นความเห็นและรายเกณฑ์)</div></div></div>';
+    var cm=[];d.groups.forEach(function(g){g.comments.forEach(function(c){cm.push('กลุ่ม '+esc(g.group)+': '+esc(c))})});
+    if(cm.length)h+='<div class="card"><b>ข้อเสนอแนะ (ไม่ระบุชื่อ)</b><div class="hint" style="margin-top:6px">'+cm.join('<br>')+'</div></div>';
+    pn.innerHTML=h;
+    function rowsOut(){var full=Number($('fm').value)||5,out=[];d.groups.forEach(function(g){if(g.avg==null)return;var sc=Math.round(g.avg/5*full*100)/100;g.members.forEach(function(m){out.push({id:m.student_id,name:m.name,group:g.group,avg:g.avg,sc:sc,crit:g.crit})})});return out}
+    $('cpy').onclick=function(){var t=rowsOut().map(function(x){return x.id+'\t'+x.sc.toFixed(2)}).join('\n');if(!t){toast('ยังไม่มีคะแนน');return}
+      try{navigator.clipboard.writeText(t).then(function(){toast('คัดลอกแล้ว '+t.split('\n').length+' แถว')},function(){toast('คัดลอกไม่ได้')})}catch(e){toast('คัดลอกไม่ได้')}};
+    $('csv').onclick=function(){var rs=rowsOut();if(!rs.length){toast('ยังไม่มีคะแนน');return}var full=Number($('fm').value)||5;
+      var q=function(v){return '"'+String(v).replace(/"/g,'""')+'"'};
+      var lines=[['รหัส','ชื่อ','กลุ่ม','คะแนนเฉลี่ย(เต็ม 5)','คะแนน(เต็ม '+full+')'].concat(d.criteria.map(function(c,i){return 'ข้อ '+(i+1)+' '+c.name})).map(q).join(',')];
+      rs.forEach(function(x){lines.push([x.id,x.name,x.group,x.avg.toFixed(2),x.sc.toFixed(2)].concat(x.crit.map(function(v){return v==null?'':v.toFixed(2)})).map(q).join(','))});
+      var b=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='peer-scores.csv';document.body.appendChild(a);a.click();a.remove()};
+    $('rf').onclick=function(){paneRes(r)};
+    $('pb').onclick=function(){run($('pb'),call('api_publish',r.round_id,!d.published)).then(function(){toast(d.published?'ยกเลิกการเผยแพร่แล้ว':'เผยแพร่แล้ว');paneRes(r)})};
+  }).catch(function(e){var pn=$('pane');if(pn&&pn===pn0)pn.innerHTML='<div class="err">'+esc(e&&e.message||e)+'</div>'});
+}
 function paneSet(r){
   $('pane').innerHTML='<div class="card"><div class="field"><label>ชื่อรอบ</label><input class="in" id="rn" value="'+esc(r.name)+'"></div>'+
    '<label style="display:block;margin-bottom:8px"><input type="checkbox" id="cm" '+(r.allow_comment?'checked':'')+'> มีช่องข้อเสนอแนะ (ไม่บังคับ)</label>'+
+   '<label style="display:block;margin-bottom:8px"><input type="checkbox" id="cu" '+(r.count_unverified?'checked':'')+'> นับคะแนนที่ไม่ยืนยันตัวตน (จากทางสำรอง) ในผลสรุป</label>'+
    '<label style="display:block;margin-bottom:4px"><input type="checkbox" id="fb" '+(r.allow_fallback?'checked':'')+'> เปิดทางสำรอง: ประเมินด้วยรหัสนักศึกษา + รหัสห้อง 4 หลัก (สำหรับคนที่เข้าอีเมลมหาวิทยาลัยไม่ได้)</label><div class="hint" style="margin-bottom:12px">คะแนนจากทางสำรองจะติดป้าย “ไม่ยืนยันตัวตน” และอาจารย์เลือกนับหรือไม่นับได้</div>'+
    '<button class="btn" id="sv">บันทึก</button> <button class="btn danger" id="dl">ลบรอบนี้</button></div>';
-  $('sv').onclick=function(){run($('sv'),call('api_saveRound',{round_id:r.round_id,name:$('rn').value,allow_comment:$('cm').checked,allow_fallback:$('fb').checked})).then(function(){toast('บันทึกแล้ว');viewRound(r.round_id)})};
+  $('sv').onclick=function(){run($('sv'),call('api_saveRound',{round_id:r.round_id,name:$('rn').value,allow_comment:$('cm').checked,allow_fallback:$('fb').checked,count_unverified:$('cu').checked})).then(function(){toast('บันทึกแล้ว');viewRound(r.round_id)})};
   $('dl').onclick=function(){if(confirm('ลบรอบนี้พร้อมรายชื่อและเกณฑ์?'))call('api_deleteRound',r.round_id).then(function(){location.hash='#/course/'+r.course_id}).catch(function(e){toast(e.message)})};
 }
 
