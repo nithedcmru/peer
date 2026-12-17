@@ -64,7 +64,7 @@ function boot(){
 function poll(){
   if(S.busy)return Promise.resolve();
   return api('api_present',RID,KEY).then(function(d){
-    var changed=!S.d||S.d.group!==d.group||S.d.started!==d.started||S.d.embed!==d.embed||S.d.scoring!==d.scoring||S.d.show_qr!==d.show_qr||S.d.waiting!==d.waiting||S.d.index!==d.index;
+    var changed=!S.d||S.d.group!==d.group||S.d.started!==d.started||S.d.embed!==d.embed||S.d.scoring!==d.scoring||S.d.show_qr!==d.show_qr||S.d.waiting!==d.waiting||S.d.index!==d.index||JSON.stringify(S.d.group_list)!==JSON.stringify(d.group_list);
     if(S.d&&d.show_qr&&!S.d.show_qr)S.qrUntil=Date.now()+60000;
     if(S.d&&!d.show_qr)S.qrUntil=0;
     S.d=d;if(changed||!$('app').firstChild)draw();
@@ -81,7 +81,7 @@ function draw(){
   if(REMOTE){drawRemote();return}
   var showPanel=!d.started||(d.show_qr&&Date.now()<S.qrUntil+1);
   var h='<div id="top"><b>Peer Review</b><span class="muted">'+esc(d.round_name)+'</span><span class="sp"></span>'+
-    (d.started?'<span class="chip">กลุ่ม '+esc(d.group)+' ('+(d.index+1)+'/'+d.count+')</span><span class="chip">เข้ามารอแล้ว '+d.waiting+'/'+d.total+'</span>'+(d.scoring?'<span class="chip" style="background:var(--ok)">เปิดรับคะแนน</span>':'<span class="chip">ปิดรับคะแนน</span>'):'')+
+    (d.started?(S.can?'<select id="gsel" class="chip" style="border:0;color:#fff">'+groupOpts()+'</select>':'<span class="chip">กลุ่ม '+esc(d.group)+' ('+(d.index+1)+'/'+d.count+')</span>')+'<span class="chip">เข้ามารอแล้ว '+d.waiting+'/'+d.total+'</span>'+(d.scoring?'<span class="chip" style="background:var(--ok)">เปิดรับคะแนน</span>':'<span class="chip">ปิดรับคะแนน</span>'):'')+
     (d.started?'<button class="tg" id="tg">QR / รหัส</button>':'')+'</div><div id="stage">';
   if(!d.started){h+=panelHtml(true)}
   else{
@@ -93,9 +93,13 @@ function draw(){
   if(S.can)h+='<div id="ctl">'+ctlButtons()+'</div>';
   $('app').innerHTML=h;
   if($('tg'))$('tg').onclick=toggleQr;
-  bindCtl();wake();
+  bindCtl();bindSel();wake();
   clearTimeout(draw.t);if(showPanel&&d.started)draw.t=setTimeout(function(){if(S.can)act('qr',false);else{S.qrUntil=0;S.d.show_qr=false;draw()}},Math.max(500,S.qrUntil-Date.now()));
 }
+function groupOpts(){var d=S.d;
+  return d.group_list.map(function(g,i){return '<option style="color:#000" value="'+esc(g.group)+'"'+(g.group===d.group?' selected':'')+'>กลุ่ม '+esc(g.group)+' ('+(i+1)+'/'+d.count+')'+(g.submitted?'':' · ยังไม่ส่งงาน')+'</option>'}).join('');
+}
+function bindSel(){var s=$('gsel');if(s)s.onchange=function(){act('goto',s.value)}}
 function ctlButtons(){var d=S.d;
   if(!d.started)return '<button data-a="start">เริ่มนำเสนอ</button>';
   return '<button class="g" data-a="prev"'+(d.index<=0?' disabled':'')+'>‹ กลุ่มก่อนหน้า</button><button class="g" data-a="scoring">'+(d.scoring?'ปิดรับคะแนน':'เปิดรับคะแนน')+'</button><button data-a="next"'+(d.index>=d.count-1?' disabled':'')+'>กลุ่มถัดไป ›</button>';
@@ -120,13 +124,13 @@ function drawRemote(){
   if(!S.can){h+='<p>ต้องเข้าสู่ระบบผู้สอนบนเครื่องนี้ก่อน: เปิดหน้า Peer แล้วล็อกอิน จากนั้นรีเฟรชหน้านี้</p></div></div>';$('app').innerHTML=h;return}
   if(!d.started)h+='<div class="big">ยังไม่เริ่ม</div></div><button class="cb" data-a="start">เริ่มนำเสนอ</button>';
   else{
-    h+='<div class="big">กลุ่ม '+esc(d.group)+' <span style="font-size:16px;font-weight:400">('+(d.index+1)+'/'+d.count+')</span></div><div>'+d.members.map(esc).join(' · ')+'</div>'+
+    h+='<select id="gsel" style="width:100%;font:inherit;font-size:20px;font-weight:700;padding:10px;border-radius:12px;border:1px solid var(--line);color:var(--navy)">'+groupOpts()+'</select><div>'+d.members.map(esc).join(' · ')+'</div>'+
       '<div style="margin-top:8px">'+(d.has_file?'ส่งงานแล้ว':'<b style="color:var(--err)">ยังไม่ได้ส่งงาน</b>')+' · เข้ามารอแล้ว '+d.waiting+'/'+d.total+'</div></div>'+
       '<button class="cb" data-a="next"'+(d.index>=d.count-1?' disabled':'')+'>กลุ่มถัดไป ›</button><button class="cb g" data-a="prev"'+(d.index<=0?' disabled':'')+'>‹ กลุ่มก่อนหน้า</button>'+
       '<button class="cb g" data-a="scoring">'+(d.scoring?'ปิดรับคะแนน':'เปิดรับคะแนน')+'</button>'+
       '<button class="cb g" id="rq">'+(d.show_qr?'ซ่อน QR บนจอ':'แสดง QR บนจอ')+'</button><button class="cb g" id="rc">แสดงรหัสห้อง</button><div id="codebox"></div><button class="cb g" data-a="stop">จบการนำเสนอ</button>';
   }
-  h+='</div>';$('app').innerHTML=h;bindCtl();
+  h+='</div>';$('app').innerHTML=h;bindCtl();bindSel();
   if($('rq'))$('rq').onclick=function(){act('qr',!S.d.show_qr)};
   if($('rc'))$('rc').onclick=function(){$('codebox').innerHTML='<div class="card"><div class="code">'+esc(d.room_code)+'</div><div style="text-align:center;color:var(--muted)">รหัสห้อง</div></div>'};
 }
