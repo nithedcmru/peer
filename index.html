@@ -362,7 +362,7 @@ function paneCrit(r){
 function paneLive(r){
   $('pane').innerHTML='<div class="muted">กำลังโหลด…</div>';
   Promise.all([call('api_submissions',r.round_id),call('api_liveInfo',r.round_id)]).then(function(x){
-    var subs=x[0],li=x[1],base=location.href.replace(/[^\/]*$/,'')+'present.html#'+r.round_id+'.'+li.view_key;
+    var subs=x[0],li=x[1],base=location.origin+location.pathname.replace(/[^\/]*$/,'')+'present.html#'+r.round_id+'.'+li.view_key;
     var done=subs.filter(function(g){return g.submission}).length;
     var h='<div class="card"><b>หน้าฉายนำเสนอ</b><div class="hint" style="margin:4px 0 10px">เปิดบนเครื่องที่ต่อโปรเจกเตอร์ แล้วใช้มือถือเปิดหน้าควบคุมเพื่อเปลี่ยนกลุ่ม</div>'+
       '<div class="row" style="justify-content:flex-start;flex-wrap:wrap;gap:8px"><a class="btn" href="'+esc(base)+'" target="_blank" rel="noopener">เปิดหน้าฉาย</a><a class="btn ghost" href="'+esc(base)+'.c" target="_blank" rel="noopener">เปิดหน้าควบคุม (มือถือ)</a><button class="btn ghost" id="cpl">คัดลอกลิงก์หน้าฉาย</button></div>'+
