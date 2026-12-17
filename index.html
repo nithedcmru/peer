@@ -183,7 +183,7 @@ function viewCourse(id){
     var own=c.role==='owner';
     var h='<div class="card"><div class="row"><div><b>'+esc(c.code)+' · '+esc(c.name)+'</b><div class="hint">ภาคเรียน '+esc(c.term)+' · กลุ่ม '+esc(c.section)+'</div></div>'+(own?'<button class="btn ghost small" id="ed">แก้ไข</button>':'')+'</div></div>'+
      '<h3 style="margin:14px 0 8px">รอบประเมิน</h3>'+(rs.length?rs.map(function(x){return '<div class="card link" data-id="'+x.round_id+'"><div class="row"><b>'+esc(x.name)+'</b><span class="chip '+(x.ready?'ok':'warn')+'">'+(x.ready?'พร้อม':'ยังไม่ครบ')+'</span></div><div class="hint">'+x.groups+' กลุ่ม · '+x.students+' คน · เกณฑ์ '+x.criteria+' ข้อ</div></div>'}).join(''):'<div class="card muted">ยังไม่มีรอบประเมิน</div>');
-    h+='<h3 style="margin:18px 0 8px">รายชื่อนักศึกษาของวิชา</h3><div class="card" id="rc"><div class="row"><span>'+(c.roster?'<b>'+c.roster+' คน</b> <span class="hint">จาก Reg</span>':'<span class="muted">ยังไม่มีรายชื่อ</span>')+'</span>'+(own?'<button class="btn ghost small" id="rup">'+(c.roster?'อัปโหลดใหม่':'อัปโหลดรายชื่อ')+'</button>':'')+'</div><div id="rbox"></div></div>';
+    h+='<h3 style="margin:18px 0 8px">รายชื่อนักศึกษาของวิชา</h3><div class="card" id="rc"><div class="row"><span>'+(c.roster?'<b>'+c.roster+' คน</b> <span class="hint">จาก Reg</span>':'<span class="muted">ยังไม่มีรายชื่อ</span>')+'</span>'+(own?'<span style="white-space:nowrap">'+(c.roster?'<button class="btn ghost small" id="red">แก้ไขรายชื่อ</button> ':'')+'<button class="btn ghost small" id="rup">'+(c.roster?'อัปโหลดใหม่':'อัปโหลดรายชื่อ')+'</button></span>':'')+'</div><div id="rbox"></div></div>';
     if(own)h+='<button class="btn" id="ar">+ เพิ่มรอบประเมิน</button><div id="rf"></div>'+
       '<h3 style="margin:18px 0 8px">ผู้ร่วมสอน</h3><div class="card">'+(c.co.length?c.co.map(function(e){return '<div class="row" style="margin-bottom:6px"><span>'+esc(e)+'</span><button class="btn danger small" data-rm="'+esc(e)+'">เอาออก</button></div>'}).join(''):'<span class="muted">ยังไม่มี — เฉพาะเจ้าของวิชามองเห็นวิชานี้</span>')+
       '<div class="hint" style="margin-top:10px">อีเมลผู้ร่วมสอน</div><div class="row" style="margin-top:4px"><input class="in" id="coe" aria-label="อีเมลผู้ร่วมสอน"><button class="btn small" id="coa">เพิ่ม</button></div></div>'+
@@ -193,6 +193,7 @@ function viewCourse(id){
     if(!own)return;
     $('ed').onclick=function(){viewHome_form(c)};
     $('rup').onclick=function(){rosterUpload(c)};
+    if($('red'))$('red').onclick=function(){rosterEdit(c)};
     $('ar').onclick=function(){$('rf').innerHTML='<div class="card" style="margin-top:10px"><div class="field"><label>ชื่อรอบ</label><div class="hint">ตัวอย่าง: นำเสนอครั้งที่ 1</div><input class="in" id="rn"></div><button class="btn" id="rs">สร้างรอบ</button></div>';
       $('rs').onclick=function(){run($('rs'),call('api_saveRound',{course_id:id,name:$('rn').value})).then(function(x){location.hash='#/round/'+x.round_id})}};
     $('coa').onclick=function(){run($('coa'),call('api_addCo',id,$('coe').value)).then(function(){toast('เพิ่มแล้ว');viewCourse(id)})};
@@ -210,6 +211,48 @@ function rosterUpload(c){
     $('rpr').innerHTML='<p><b>พบ '+p.count+' คน</b>'+(p.dup?' · ซ้ำ '+p.dup+' (ข้าม)':'')+(p.bad?' · อ่านไม่ได้ '+p.bad+' บรรทัด':'')+'</p><div class="hint">'+p.sample.map(function(x){return esc(x.student_id)+' '+esc(x.name)}).join('<br>')+(p.count>5?'<br>…':'')+'</div><p><button class="btn" id="rsv">บันทึกรายชื่อ</button></p>';
     $('rsv').onclick=function(){run($('rsv'),call('api_importCourseRoster',c.course_id,$('rtx').value,true)).then(function(){toast('บันทึกรายชื่อ '+p.count+' คน');viewCourse(c.course_id)})};
   })};
+}
+function rosterEdit(c){
+  $('rbox').innerHTML='<div class="muted" style="margin-top:10px">กำลังโหลด…</div>';
+  call('api_courseRoster',c.course_id).then(function(list){
+    var rows=list.map(function(x){return{id:x.student_id,name:x.name,isnew:false}}),q='',adding=false;
+    function draw(){
+      var vis=rows.map(function(r,i){return{r:r,i:i}}).filter(function(o){return !q||(o.r.id+' '+o.r.name).indexOf(q)>=0||(o.r.isnew&&!o.r.id&&!o.r.name)});
+      $('rbox').innerHTML='<div style="margin-top:10px"><div class="hint" style="margin-bottom:6px">แก้ชื่อในช่องได้เลย · ลบ/เพิ่มแล้วกด “บันทึกทั้งหมด” ครั้งเดียว · '+rows.length+' คน</div>'+
+        '<div class="row" style="margin-bottom:8px;flex-wrap:wrap"><input class="in" id="eq" aria-label="ค้นหา" value="'+esc(q)+'" style="flex:1;min-width:140px"><button class="btn ghost small" id="eadd">+ เพิ่มนักศึกษา</button><button class="btn ghost small" id="epdf">เพิ่มจาก PDF/ข้อความ</button></div>'+
+        '<div id="epane"></div>'+
+        '<div style="max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:10px">'+(vis.length?vis.map(function(o){var r=o.r;return '<div style="display:flex;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line)"><input class="in" style="width:112px;padding:6px 8px" data-id="'+o.i+'" aria-label="รหัส" inputmode="numeric" maxlength="8" value="'+esc(r.id)+'" '+(r.isnew?'':'readonly')+'><input class="in" style="flex:1;padding:6px 8px" data-nm="'+o.i+'" aria-label="ชื่อ" value="'+esc(r.name)+'"><button class="btn danger small" data-del="'+o.i+'" aria-label="ลบ">×</button></div>'}).join(''):'<div class="muted" style="padding:10px">ไม่พบรายชื่อ</div>')+'</div>'+
+        '<p><button class="btn" id="esv">บันทึกทั้งหมด</button> <button class="btn ghost" id="ecx">ยกเลิก</button></p><div id="eimp"></div></div>';
+      $('eq').oninput=function(){q=this.value.trim();draw();var e=$('eq');e.focus();e.setSelectionRange(e.value.length,e.value.length)};
+      $('eadd').onclick=function(){rows.unshift({id:'',name:'',isnew:true});q='';draw();var f=document.querySelector('[data-id="0"]');if(f)f.focus()};
+      $('epdf').onclick=function(){
+        $('epane').innerHTML='<div class="card"><div class="hint">เลือก PDF จาก Reg หรือวางข้อความ ระบบจะเพิ่มเฉพาะรหัสที่ยังไม่มีในรายชื่อ</div><input type="file" id="apdf" accept="application/pdf,.pdf" class="in" style="margin:6px 0"><div id="ast" class="hint"></div><textarea class="in" id="atx" aria-label="ข้อความรายชื่อ" style="min-height:90px"></textarea><p><button class="btn small" id="aok">เพิ่มเข้ารายชื่อ</button></p></div>';
+        $('apdf').onchange=function(){var f=this.files[0];if(!f)return;$('ast').textContent='กำลังอ่านไฟล์…';pdfToText(f).then(function(t){$('atx').value=t;$('ast').textContent='อ่านไฟล์แล้ว กด “เพิ่มเข้ารายชื่อ”'}).catch(function(){$('ast').textContent='อ่านไฟล์ PDF ไม่สำเร็จ กรุณาวางข้อความรายชื่อแทน'})};
+        $('aok').onclick=function(){run($('aok'),call('api_parseReg',c.course_id,$('atx').value)).then(function(p){
+          var have={};rows.forEach(function(r){have[r.id]=1});var n=0;
+          p.rows.forEach(function(x){if(!have[x.student_id]){rows.push({id:x.student_id,name:x.name,isnew:true});n++}});
+          toast('เพิ่ม '+n+' คน'+(p.rows.length-n?' (ข้าม '+(p.rows.length-n)+' คนที่มีอยู่แล้ว)':''));draw()})};
+      };
+      [].forEach.call(document.querySelectorAll('[data-id]'),function(el){el.oninput=function(){rows[el.dataset.id].id=el.value.replace(/\D/g,'')}});
+      [].forEach.call(document.querySelectorAll('[data-nm]'),function(el){el.oninput=function(){rows[el.dataset.nm].name=el.value}});
+      [].forEach.call(document.querySelectorAll('[data-del]'),function(el){el.onclick=function(){rows.splice(Number(el.dataset.del),1);draw()}});
+      $('ecx').onclick=function(){$('rbox').innerHTML=''};
+      $('esv').onclick=function(){
+        var list=rows.filter(function(r){return r.id||r.name}).map(function(r){return{student_id:r.id,name:r.name}});
+        run($('esv'),call('api_saveCourseRoster',c.course_id,list,false)).then(function(im){
+          var msg='เพิ่ม '+im.added+' · แก้ชื่อ '+im.renamed+' · ลบ '+im.removed.length+' · รวม '+im.total+' คน';
+          if(!im.removed.length&&!im.added&&!im.renamed){toast('ไม่มีการเปลี่ยนแปลง');return}
+          var h='<div class="card" style="margin-top:8px"><b>'+msg+'</b>';
+          if(im.removed.length)h+='<div class="err" style="margin-top:6px">คนที่จะถูกลบ:<ul>'+im.removed.map(function(x){return '<li>'+esc(x.student_id)+' '+esc(x.name)+(x.rounds.length?' — จะถูกเอาออกจากกลุ่มในรอบ: '+esc(x.rounds.join(', ')):'')+'</li>'}).join('')+'</ul></div>';
+          h+='<p><button class="btn" id="ecf">ยืนยันบันทึก</button> <button class="btn ghost" id="ecn">กลับไปแก้ไข</button></p></div>';
+          $('eimp').innerHTML=h;
+          $('ecn').onclick=function(){$('eimp').innerHTML=''};
+          $('ecf').onclick=function(){run($('ecf'),call('api_saveCourseRoster',c.course_id,list,true)).then(function(){toast('บันทึกรายชื่อแล้ว');viewCourse(c.course_id)})};
+        });
+      };
+    }
+    draw();
+  }).catch(function(e){toast(e.message)});
 }
 function viewHome_form(c){
   var d=document.createElement('div');d.id='form';document.querySelector('.wrap').appendChild(d);courseForm(c);
