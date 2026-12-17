@@ -1,536 +1,252 @@
-/**
- * Peer — ระบบนำเสนองานและประเมินโดยเพื่อน (ใช้ร่วมกันทั้งคณะ)
- * ขั้นที่ 1: ลงทะเบียนอาจารย์ · รายวิชา · รอบประเมิน · รายชื่อกลุ่ม · เกณฑ์ · แอดมินอนุมัติ
- * ต้องเพิ่ม Library ชื่อ UserDirectory (Directory ที่มี registerInstructor)
- */
-var TZ = 'Asia/Bangkok';
-var SYSTEM = 'peer';
-var SHEETS = {
-  Config: ['key', 'value'],
-  Sessions: ['token_hash', 'user_id', 'device', 'created_at', 'last_used', 'expires_at', 'status'],
-  Courses: ['course_id', 'owner_id', 'term', 'code', 'section', 'name', 'status', 'created_at', 'updated_at'],
-  CourseCo: ['course_id', 'email', 'added_at'],
-  Rounds: ['round_id', 'course_id', 'name', 'status', 'allow_fallback', 'allow_comment', 'created_at', 'updated_at'],
-  Roster: ['round_id', 'student_id', 'name', 'group_no'],
-  Criteria: ['round_id', 'no', 'name', 'weight']
-};
-var DEFAULTS = {
-  app_title: 'Peer | นำเสนอและประเมินโดยเพื่อน',
-  otp_minutes: '10',
-  session_days: '30',
-  admin_emails: '',
-  max_courses: '60',
-  max_roster: '400'
-};
-var memo_ = { m: null, cfg: null };
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peer | นำเสนอและประเมินโดยเพื่อน</title>
+<script src="config.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0B2B6B;--blue:#1F4FB4;--blue-d:#183F94;--tint:#F3F7FE;--tint2:#E4EDFC;--line:#D8E3F6;--ink:#0F1E3D;--muted:#5A6B8D;--orange:#F7931E;--err:#B42318;--ok:#1E8E5A;--warn:#B26A00}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--tint);color:var(--ink);font:15px/1.55 'Noto Sans Thai',system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
+button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}h2,h3{margin:0}
+.muted{color:var(--muted)}.hide{display:none!important}
+.top{background:var(--navy);color:#fff;border-bottom:3px solid var(--orange)}
+.top-in{max-width:760px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px}
+.brand{flex:1;min-width:0}.brand b{display:block;font-size:16px}.brand span{display:block;font-size:12px;opacity:.8}
+.who-btn{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:99px;padding:6px 14px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.wrap{max-width:760px;margin:0 auto;padding:16px 16px 90px}
+.bar{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.bar h2{font-size:18px;color:var(--navy);flex:1;min-width:0}
+.back{background:#fff;border:1px solid var(--line);color:var(--blue);border-radius:10px;padding:6px 12px;font-weight:600}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.card.link{cursor:pointer}.card.link:hover{border-color:var(--blue)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chip{display:inline-block;border-radius:99px;padding:2px 10px;font-size:12.5px;font-weight:600;background:var(--tint2);color:var(--blue);white-space:nowrap}
+.chip.ok{background:#E3F4EC;color:var(--ok)}.chip.warn{background:#FFF4E5;color:var(--warn)}.chip.err{background:#FDECEC;color:var(--err)}
+.btn{background:var(--blue);color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:600}
+.btn:hover{background:var(--blue-d)}.btn.ghost{background:#fff;color:var(--blue);border:1px solid var(--line)}
+.btn.danger{background:#fff;color:var(--err);border:1px solid #F3C6C2}.btn.small{padding:6px 12px;font-size:13.5px;border-radius:8px}
+.btn.full{width:100%}.btn[disabled]{opacity:.55;cursor:not-allowed}
+.in{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.in:focus{outline:3px solid var(--tint2);border-color:var(--blue)}.in.otp{text-align:center;font-size:24px;letter-spacing:8px}
+textarea.in{min-height:150px;font-family:ui-monospace,Menlo,monospace;font-size:13.5px}
+.field{margin-bottom:12px}.field label{display:block;font-weight:600;font-size:14px;margin-bottom:4px}
+.hint{font-size:13px;color:var(--muted)}.err{color:var(--err)}.ok{color:var(--ok)}
+.login{max-width:420px;margin:40px auto;padding:0 16px}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tab{background:#fff;border:1px solid var(--line);border-radius:99px;padding:6px 14px;font-weight:600;color:var(--muted)}
+.tab.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.crit{display:grid;grid-template-columns:1fr 80px 36px;gap:8px;margin-bottom:8px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:99px;font-size:14px;z-index:50;max-width:90%}
+.menu{position:absolute;right:16px;top:54px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(11,43,107,.2);min-width:200px;padding:6px;z-index:20}
+.menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:9px 10px;border-radius:8px}.menu button:hover{background:var(--tint)}
+@media(max-width:480px){.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="top"><div class="top-in">
+  <div class="brand"><b>Peer</b><span>นำเสนอและประเมินโดยเพื่อน · นิเทศศาสตร์ มรภ.เชียงใหม่</span></div>
+  <button class="who-btn hide" id="whoBtn"></button>
+</div></div>
+<div class="menu hide" id="menu"></div>
+<div id="app"></div>
+<div class="toast hide" id="toast"></div>
+<script>
+var API_URL=(window.PEER_CONFIG||{}).API_URL||'';
+var S={token:'',user:null,orgs:[],email:'',stage:'email'};
+function lsGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
+function lsSet(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+function $(id){return document.getElementById(id)}
+function setApp(h){try{if(document.activeElement&&document.activeElement.blur)document.activeElement.blur()}catch(e){}$('app').innerHTML=h}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function toast(m){var t=$('toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toast.t);toast.t=setTimeout(function(){t.classList.add('hide')},3500)}
+function api(fn){
+  var args=[].slice.call(arguments,1);
+  if(!API_URL)return Promise.reject(new Error('ยังไม่ได้ตั้งค่า API_URL ใน config.js'));
+  return fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'api',fn:fn,args:args})})
+    .then(function(r){return r.json()}).then(function(j){
+      if(!j.ok){if(/AUTH_REQUIRED/.test(j.error||'')){logout(true);throw new Error('หมดเวลาเข้าสู่ระบบ กรุณาเข้าใหม่')}throw new Error(j.error||'เกิดข้อผิดพลาด')}
+      return j.data});
+}
+function call(fn){var a=[].slice.call(arguments,1);return api.apply(null,[fn,S.token].concat(a))}
+function run(btn,p){if(btn)btn.disabled=true;return p.then(function(v){if(btn)btn.disabled=false;return v},function(e){if(btn)btn.disabled=false;toast(e.message);throw e})}
+function setUser(u){S.user=u;var b=$('whoBtn');b.textContent=u.name||u.email;b.classList.remove('hide')}
+function logout(silent){
+  if(!silent&&S.token)api('api_logout',S.token).catch(function(){});
+  S.token='';S.user=null;lsSet('peer_token','');$('whoBtn').classList.add('hide');$('menu').classList.add('hide');S.stage='email';location.hash='';renderLogin()}
+$('whoBtn').onclick=function(){var m=$('menu');
+  m.innerHTML='<div style="padding:8px 10px;font-size:13px;color:var(--muted)">'+esc(S.user.email)+'</div>'+(S.user.admin?'<button id="mAdm">อนุมัติผู้ใช้</button>':'')+'<button id="mOut">ออกจากระบบ</button>';
+  m.classList.toggle('hide');
+  $('mOut').onclick=function(){logout()};if(S.user.admin)$('mAdm').onclick=function(){m.classList.add('hide');location.hash='#/admin'}};
 
-/* ---------- ตัวช่วย ---------- */
-function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
-function sheet_(n) { return ss_().getSheetByName(n); }
-function str_(v) { return v === null || v === undefined ? '' : String(v).trim(); }
-function pad_(n, w) { var s = String(n); while (s.length < w) s = '0' + s; return s; }
-function stamp_() { return Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd'T'HH:mm:ss"); }
-function plusDays_(n) { return Utilities.formatDate(new Date(Date.now() + n * 864e5), TZ, "yyyy-MM-dd'T'HH:mm:ss"); }
-function ts_(s) { return new Date(s + '+07:00').getTime(); }
-function normEmail_(e) { return String(e || '').trim().toLowerCase(); }
-function validEmail_(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e); }
-function clean_(v, max) { return String(v || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 200); }
-function sha_(s) {
-  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s)
-    .map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
+/* ---------- เข้าสู่ระบบ / สมัคร ---------- */
+function renderLogin(){
+  var h='<div class="login"><div class="card">';
+  if(S.stage==='email'){
+    h+='<h2>เข้าสู่ระบบ</h2><p class="hint">ใช้อีเมลของอาจารย์ — รับรหัส 6 หลักทางอีเมล ผู้ใช้ใหม่สมัครได้ด้วยวิธีเดียวกัน<br>อีเมล @g.cmru.ac.th ใช้ได้ทันที · อีเมลอื่น (เช่น Gmail) รอแอดมินอนุมัติ</p>'+
+      '<div class="field"><label>อีเมล</label><input class="in" id="em" type="email" inputmode="email" autocomplete="email" value="'+esc(S.email)+'"></div><button class="btn full" id="go">ขอรหัส</button>';
+  }else if(S.stage==='otp'){
+    h+='<h2>กรอกรหัส</h2><p class="hint">ส่งรหัสไปที่ '+esc(S.email)+' แล้ว (ตรวจในกล่องจดหมายขยะด้วย)</p><div class="field"><input class="in otp" id="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div><button class="btn full" id="go">ยืนยัน</button><p><button class="btn ghost small" id="bk">เปลี่ยนอีเมล</button></p>';
+  }else if(S.stage==='register'){
+    h+='<h2>ข้อมูลผู้สมัคร</h2><p class="hint">ยืนยันอีเมลแล้ว กรอกข้อมูลเพื่อเริ่มใช้งาน</p>'+
+      '<div class="field"><label>คำนำหน้า / ตำแหน่ง (ถ้ามี)</label><input class="in" id="tt" placeholder="เช่น อ. / ผศ.ดร."></div>'+
+      '<div class="grid2"><div class="field"><label>ชื่อ</label><input class="in" id="fn"></div><div class="field"><label>นามสกุล</label><input class="in" id="ln"></div></div>'+
+      '<div class="field"><label>หน่วยงาน</label><select class="in" id="og">'+S.orgs.map(function(o){return '<option value="'+esc(o.org_id)+'">'+esc(o.name)+'</option>'}).join('')+'</select></div><button class="btn full" id="go">สมัครใช้งาน</button>';
+  }else if(S.stage==='pending'){
+    h+='<h2>รออนุมัติ</h2><p>ส่งคำขอของ '+esc(S.email)+' แล้ว ผู้ดูแลระบบจะอนุมัติ และมีอีเมลแจ้งเมื่อใช้งานได้</p><button class="btn ghost" id="bk">กลับ</button>';
+  }
+  h+='<p class="err" id="msg"></p></div></div>';
+  setApp(h);
+  var go=$('go'),bk=$('bk');
+  if(bk)bk.onclick=function(){S.stage='email';renderLogin()};
+  if(!go)return;
+  if($('em'))$('em').focus();
+  go.onclick=function(){
+    if(S.stage==='email'){var e=$('em').value.trim().toLowerCase();S.email=e;
+      run(go,api('api_requestOtp',e)).then(function(){S.stage='otp';renderLogin()},function(x){$('msg').textContent=x.message})}
+    else if(S.stage==='otp'){run(go,api('api_verifyOtp',S.email,$('otp').value,navigator.userAgent.slice(0,60))).then(afterAuth,function(x){$('msg').textContent=x.message})}
+    else if(S.stage==='register'){run(go,api('api_register',S.email,$('fn').value,$('ln').value,$('og').value,$('tt').value,navigator.userAgent.slice(0,60))).then(afterAuth,function(x){$('msg').textContent=x.message})}
+  };
 }
-function uid_(p) { return p + Utilities.getUuid().replace(/-/g, '').slice(0, 8).toUpperCase(); }
-function bust_() { memo_.m = null; }
-function dir_() {
-  if (typeof UserDirectory === 'undefined') throw new Error('ยังไม่ได้เพิ่ม Library UserDirectory ในโปรเจกต์นี้');
-  return UserDirectory;
-}
-function locked_(fn) {
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) throw new Error('ระบบกำลังบันทึกข้อมูลของผู้อื่น กรุณาลองใหม่อีกครั้ง');
-  try { return fn(); } finally { lock.releaseLock(); }
+function afterAuth(r){
+  if(r.need_register){api('api_orgs').then(function(o){S.orgs=o;S.stage='register';renderLogin()});return}
+  if(r.pending){S.stage='pending';renderLogin();return}
+  S.token=r.token;lsSet('peer_token',r.token);setUser(r.user);route();
 }
 
-function rows_(name) {
-  memo_.m = memo_.m || {};
-  if (memo_.m[name]) return memo_.m[name];
-  var sh = sheet_(name), cols = SHEETS[name], out = [];
-  if (sh && sh.getLastRow() >= 2) {
-    var vals = sh.getRange(2, 1, sh.getLastRow() - 1, cols.length).getValues();
-    for (var i = 0; i < vals.length; i++) {
-      var o = { _row: i + 2 }, any = false;
-      for (var c = 0; c < cols.length; c++) { o[cols[c]] = vals[i][c]; if (str_(vals[i][c]) !== '') any = true; }
-      if (any) out.push(o);
+/* ---------- เส้นทางหน้า ---------- */
+window.onhashchange=function(){$('menu').classList.add('hide');if(S.user)route()};
+function route(){
+  var h=location.hash||'#/',m;
+  if(m=h.match(/^#\/round\/(\w+)/))return viewRound(m[1]);
+  if(m=h.match(/^#\/course\/(\w+)/))return viewCourse(m[1]);
+  if(h==='#/admin')return viewAdmin();
+  viewHome();
+}
+function bar(title,backHash){return '<div class="bar">'+(backHash?'<button class="back" onclick="location.hash=\''+backHash+'\'">‹ กลับ</button>':'')+'<h2>'+esc(title)+'</h2></div>'}
+
+/* ---------- หน้าแรก: รายวิชา ---------- */
+function viewHome(){
+  setApp('<div class="wrap">'+bar('รายวิชาของฉัน')+'<div id="list" class="muted">กำลังโหลด…</div><button class="btn" id="add">+ สร้างรายวิชา</button><div id="form"></div></div>');
+  call('api_courses').then(function(cs){
+    $('list').innerHTML=cs.length?cs.map(function(c){return '<div class="card link" data-id="'+c.course_id+'"><div class="row"><b>'+esc(c.code)+' · '+esc(c.name)+'</b>'+(c.role==='co'?'<span class="chip">ผู้ร่วมสอน</span>':'')+'</div><div class="hint">ภาคเรียน '+esc(c.term)+' · กลุ่ม '+esc(c.section)+' · '+c.rounds+' รอบประเมิน</div></div>'}).join(''):'<div class="card muted">ยังไม่มีรายวิชา กด “สร้างรายวิชา” เพื่อเริ่มต้น</div>';
+    [].forEach.call($('list').querySelectorAll('.card.link'),function(el){el.onclick=function(){location.hash='#/course/'+el.dataset.id}});
+  }).catch(function(e){toast(e.message)});
+  $('add').onclick=function(){courseForm(null)};
+}
+function courseForm(c){
+  c=c||{};
+  $('form').innerHTML='<div class="card" style="margin-top:12px"><h3>'+(c.course_id?'แก้ไขรายวิชา':'รายวิชาใหม่')+'</h3>'+
+   '<div class="grid2"><div class="field"><label>ภาคเรียน</label><input class="in" id="ct" placeholder="2/2569" value="'+esc(c.term||'')+'"></div><div class="field"><label>กลุ่มเรียน (2 หลัก)</label><input class="in" id="cs" placeholder="01" value="'+esc(c.section||'')+'"></div></div>'+
+   '<div class="field"><label>รหัสวิชา</label><input class="in" id="cc" placeholder="CA2301" value="'+esc(c.code||'')+'"></div><div class="field"><label>ชื่อวิชา</label><input class="in" id="cn" value="'+esc(c.name||'')+'"></div>'+
+   '<button class="btn" id="sv">บันทึก</button> <button class="btn ghost" id="cx">ยกเลิก</button></div>';
+  $('cx').onclick=function(){$('form').innerHTML=''};
+  $('sv').onclick=function(){run($('sv'),call('api_saveCourse',{course_id:c.course_id,term:$('ct').value,section:$('cs').value,code:$('cc').value,name:$('cn').value})).then(function(r){toast('บันทึกแล้ว');c.course_id?viewCourse(r.course_id):(location.hash='#/course/'+r.course_id)})};
+}
+
+/* ---------- หน้ารายวิชา ---------- */
+function viewCourse(id){
+  setApp('<div class="wrap">'+bar('รายวิชา','#/')+'<div id="ci" class="muted">กำลังโหลด…</div></div>');
+  Promise.all([call('api_courses'),call('api_rounds',id)]).then(function(r){
+    var c=r[0].filter(function(x){return x.course_id===id})[0],rs=r[1];if(!c){location.hash='#/';return}
+    var own=c.role==='owner';
+    var h='<div class="card"><div class="row"><div><b>'+esc(c.code)+' · '+esc(c.name)+'</b><div class="hint">ภาคเรียน '+esc(c.term)+' · กลุ่ม '+esc(c.section)+'</div></div>'+(own?'<button class="btn ghost small" id="ed">แก้ไข</button>':'')+'</div></div>'+
+     '<h3 style="margin:14px 0 8px">รอบประเมิน</h3>'+(rs.length?rs.map(function(x){return '<div class="card link" data-id="'+x.round_id+'"><div class="row"><b>'+esc(x.name)+'</b><span class="chip '+(x.ready?'ok':'warn')+'">'+(x.ready?'พร้อม':'ยังไม่ครบ')+'</span></div><div class="hint">'+x.groups+' กลุ่ม · '+x.students+' คน · เกณฑ์ '+x.criteria+' ข้อ</div></div>'}).join(''):'<div class="card muted">ยังไม่มีรอบประเมิน</div>');
+    if(own)h+='<button class="btn" id="ar">+ เพิ่มรอบประเมิน</button><div id="rf"></div>'+
+      '<h3 style="margin:18px 0 8px">ผู้ร่วมสอน</h3><div class="card">'+(c.co.length?c.co.map(function(e){return '<div class="row" style="margin-bottom:6px"><span>'+esc(e)+'</span><button class="btn danger small" data-rm="'+esc(e)+'">เอาออก</button></div>'}).join(''):'<span class="muted">ยังไม่มี — เฉพาะเจ้าของวิชามองเห็นวิชานี้</span>')+
+      '<div class="row" style="margin-top:10px"><input class="in" id="coe" placeholder="อีเมลผู้ร่วมสอน"><button class="btn small" id="coa">เพิ่ม</button></div></div>'+
+      '<p><button class="btn danger small" id="del">ลบรายวิชา</button></p>';
+    $('ci').outerHTML='<div>'+h+'</div>';
+    [].forEach.call(document.querySelectorAll('.card.link'),function(el){el.onclick=function(){location.hash='#/round/'+el.dataset.id}});
+    if(!own)return;
+    $('ed').onclick=function(){viewHome_form(c)};
+    $('ar').onclick=function(){$('rf').innerHTML='<div class="card" style="margin-top:10px"><div class="field"><label>ชื่อรอบ</label><input class="in" id="rn" placeholder="เช่น นำเสนอครั้งที่ 1"></div><button class="btn" id="rs">สร้างรอบ</button></div>';
+      $('rs').onclick=function(){run($('rs'),call('api_saveRound',{course_id:id,name:$('rn').value})).then(function(x){location.hash='#/round/'+x.round_id})}};
+    $('coa').onclick=function(){run($('coa'),call('api_addCo',id,$('coe').value)).then(function(){toast('เพิ่มแล้ว');viewCourse(id)})};
+    [].forEach.call(document.querySelectorAll('[data-rm]'),function(b){b.onclick=function(){call('api_removeCo',id,b.dataset.rm).then(function(){viewCourse(id)}).catch(function(e){toast(e.message)})}});
+    $('del').onclick=function(){if(confirm('ลบรายวิชานี้พร้อมรอบประเมินและรายชื่อทั้งหมด?'))call('api_deleteCourse',id).then(function(){location.hash='#/'}).catch(function(e){toast(e.message)})};
+  }).catch(function(e){toast(e.message)});
+}
+function viewHome_form(c){
+  var d=document.createElement('div');d.id='form';document.querySelector('.wrap').appendChild(d);courseForm(c);
+  $('sv').onclick=function(){run($('sv'),call('api_saveCourse',{course_id:c.course_id,term:$('ct').value,section:$('cs').value,code:$('cc').value,name:$('cn').value})).then(function(){toast('บันทึกแล้ว');viewCourse(c.course_id)})};
+}
+
+/* ---------- หน้ารอบประเมิน: รายชื่อกลุ่ม + เกณฑ์ ---------- */
+function viewRound(id){
+  setApp('<div class="wrap"><div id="rb" class="muted">กำลังโหลด…</div></div>');
+  call('api_round',id).then(function(r){
+    var h=bar(r.name,'#/course/'+r.course_id)+'<div class="tabs"><button class="tab on" data-t="roster">รายชื่อกลุ่ม</button><button class="tab" data-t="crit">เกณฑ์</button><button class="tab" data-t="set">ตั้งค่า</button></div><div id="pane"></div>';
+    document.querySelector('.wrap').innerHTML=h;
+    [].forEach.call(document.querySelectorAll('.tab'),function(t){t.onclick=function(){[].forEach.call(document.querySelectorAll('.tab'),function(x){x.classList.remove('on')});t.classList.add('on');pane(t.dataset.t)}});
+    pane('roster');
+    function pane(w){
+      if(w==='roster')paneRoster(r);else if(w==='crit')paneCrit(r);else paneSet(r);
     }
+  }).catch(function(e){toast(e.message)});
+}
+function paneRoster(r){
+  var cur=r.group_list.length?'<div class="card"><b>รายชื่อปัจจุบัน</b> <span class="hint">'+r.groups+' กลุ่ม · '+r.students+' คน</span>'+r.group_list.map(function(g){return '<div style="margin-top:8px"><b>กลุ่ม '+esc(g.group)+'</b> <span class="hint">('+g.members.length+' คน)</span><div class="hint">'+g.members.map(function(m){return esc(m.student_id)+' '+esc(m.name)}).join(' · ')+'</div></div>'}).join('')+'</div>':'';
+  $('pane').innerHTML=cur+'<div class="card"><b>อัปโหลดรายชื่อ</b><p class="hint">รูปแบบ: รหัสนักศึกษา, ชื่อ-สกุล, กลุ่ม — วางจาก Excel/Google Sheets หรือเลือกไฟล์ CSV · อัปโหลดใหม่จะแทนที่รายชื่อเดิมของรอบนี้ · กลุ่มกำหนดแยกตามรอบ</p>'+
+   '<input type="file" id="fl" accept=".csv,.txt,.tsv" class="in" style="margin-bottom:8px"><textarea class="in" id="tx" placeholder="64000001, นายสมชาย ใจดี, 1&#10;64000002, นางสาวสมหญิง รักเรียน, 1"></textarea>'+
+   '<div style="margin-top:8px"><button class="btn" id="pv">ตรวจรายชื่อ</button></div><div id="pr"></div></div>';
+  $('fl').onchange=function(){var f=this.files[0];if(!f)return;if(f.size>2e6){toast('ไฟล์ใหญ่เกินไป');return}var rd=new FileReader();rd.onload=function(){$('tx').value=rd.result};rd.readAsText(f,'utf-8')};
+  $('pv').onclick=function(){run($('pv'),call('api_previewRoster',r.round_id,$('tx').value)).then(function(p){
+    var h='<p><b>'+p.group_count+' กลุ่ม · '+p.total+' คน</b></p>';
+    if(p.error_count)h+='<div class="err"><b>พบข้อผิดพลาด '+p.error_count+' รายการ</b><ul>'+p.errors.map(function(e){return '<li>'+esc(e)+'</li>'}).join('')+'</ul>'+(p.error_count>p.errors.length?'<div class="hint">แสดง '+p.errors.length+' รายการแรก</div>':'')+'</div>';
+    if(p.warnings.length)h+='<div style="color:var(--warn)">'+p.warnings.map(esc).join('<br>')+'</div>';
+    if(p.groups.length)h+='<table><tr><th>กลุ่ม</th><th>จำนวน</th><th>สมาชิก</th></tr>'+p.groups.map(function(g){return '<tr><td>'+esc(g.group)+'</td><td>'+g.count+'</td><td class="hint">'+g.members.map(function(m){return esc(m.student_id)+' '+esc(m.name)}).join('<br>')+'</td></tr>'}).join('')+'</table>';
+    if(!p.error_count)h+='<p><button class="btn" id="sv">บันทึกรายชื่อ'+(r.students?' (แทนที่ของเดิม)':'')+'</button></p>';
+    $('pr').innerHTML=h;
+    if($('sv'))$('sv').onclick=function(){run($('sv'),call('api_saveRoster',r.round_id,$('tx').value)).then(function(s){toast('บันทึก '+s.groups+' กลุ่ม '+s.students+' คน');viewRound(r.round_id)})};
+  })};
+}
+function paneCrit(r){
+  var list=r.criteria_list.length?r.criteria_list.map(function(c){return{name:c.name,weight:c.weight}}):[{name:'',weight:100}];
+  function draw(){
+    var sum=list.reduce(function(s,c){return s+(Number(c.weight)||0)},0);
+    $('pane').innerHTML='<div class="card"><b>เกณฑ์การประเมิน</b><p class="hint">1–6 ข้อ · ให้คะแนน 1–5 · น้ำหนักแต่ละข้อไม่ต้องเท่ากัน แต่รวมกันต้องได้ 100%</p>'+
+     list.map(function(c,i){return '<div class="crit"><input class="in" data-n="'+i+'" placeholder="ชื่อเกณฑ์" value="'+esc(c.name)+'"><input class="in" data-w="'+i+'" inputmode="numeric" value="'+esc(c.weight)+'"><button class="btn danger small" data-x="'+i+'">×</button></div>'}).join('')+
+     '<div class="row"><span id="sm" class="'+(sum===100?'ok':'err')+'"><b>รวม '+sum+'%</b></span>'+(list.length<6?'<button class="btn ghost small" id="ad">+ เพิ่มข้อ</button>':'')+'</div><p><button class="btn" id="sv">บันทึกเกณฑ์</button></p></div>';
+    [].forEach.call(document.querySelectorAll('[data-n]'),function(el){el.oninput=function(){list[el.dataset.n].name=el.value}});
+    [].forEach.call(document.querySelectorAll('[data-w]'),function(el){el.oninput=function(){list[el.dataset.w].weight=el.value;var t=list.reduce(function(a,c){return a+(Number(c.weight)||0)},0);$('sm').className=t===100?'ok':'err';$('sm').innerHTML='<b>รวม '+t+'%</b>'}});
+    [].forEach.call(document.querySelectorAll('[data-x]'),function(el){el.onclick=function(){if(list.length>1){list.splice(el.dataset.x,1);draw()}}});
+    if($('ad'))$('ad').onclick=function(){list.push({name:'',weight:0});draw()};
+    $('sv').onclick=function(){run($('sv'),call('api_saveCriteria',r.round_id,list.map(function(c){return{name:c.name,weight:Number(c.weight)}}))).then(function(){toast('บันทึกเกณฑ์แล้ว');viewRound(r.round_id)})};
   }
-  return (memo_.m[name] = out);
+  draw();
 }
-function toRow_(name, obj) { return SHEETS[name].map(function (c) { return obj[c] === undefined ? '' : obj[c]; }); }
-function appendRows_(name, objs) {
-  if (!objs.length) return;
-  bust_();
-  var sh = sheet_(name);
-  sh.getRange(Math.max(sh.getLastRow(), 1) + 1, 1, objs.length, SHEETS[name].length)
-    .setValues(objs.map(function (o) { return toRow_(name, o); }));
-}
-function writeRow_(name, obj) {
-  bust_();
-  sheet_(name).getRange(obj._row, 1, 1, SHEETS[name].length).setValues([toRow_(name, obj)]);
-}
-/** ลบแถวที่เข้าเงื่อนไข โดยเขียนแท็บใหม่ทั้งชุด (ปลอดภัยกว่า deleteRow ทีละแถว) */
-function removeWhere_(name, pred) {
-  var all = rows_(name), keep = all.filter(function (r) { return !pred(r); });
-  if (keep.length === all.length) return 0;
-  var sh = sheet_(name), n = SHEETS[name].length, last = sh.getLastRow();
-  if (last > 1) sh.getRange(2, 1, last - 1, n).clearContent();
-  if (keep.length) sh.getRange(2, 1, keep.length, n).setValues(keep.map(function (o) { return toRow_(name, o); }));
-  bust_();
-  return all.length - keep.length;
-}
-function cfg_(k) {
-  if (!memo_.cfg) { memo_.cfg = {}; rows_('Config').forEach(function (r) { memo_.cfg[str_(r.key)] = str_(r.value); }); }
-  var v = memo_.cfg[k];
-  return v !== undefined && v !== '' ? v : (DEFAULTS[k] || '');
+function paneSet(r){
+  $('pane').innerHTML='<div class="card"><div class="field"><label>ชื่อรอบ</label><input class="in" id="rn" value="'+esc(r.name)+'"></div>'+
+   '<label style="display:block;margin-bottom:8px"><input type="checkbox" id="cm" '+(r.allow_comment?'checked':'')+'> มีช่องข้อเสนอแนะ (ไม่บังคับ)</label>'+
+   '<label style="display:block;margin-bottom:4px"><input type="checkbox" id="fb" '+(r.allow_fallback?'checked':'')+'> เปิดทางสำรอง: ประเมินด้วยรหัสนักศึกษา + รหัสห้อง 4 หลัก (สำหรับคนที่เข้าอีเมลมหาวิทยาลัยไม่ได้)</label><div class="hint" style="margin-bottom:12px">คะแนนจากทางสำรองจะติดป้าย “ไม่ยืนยันตัวตน” และอาจารย์เลือกนับหรือไม่นับได้</div>'+
+   '<button class="btn" id="sv">บันทึก</button> <button class="btn danger" id="dl">ลบรอบนี้</button></div>';
+  $('sv').onclick=function(){run($('sv'),call('api_saveRound',{round_id:r.round_id,name:$('rn').value,allow_comment:$('cm').checked,allow_fallback:$('fb').checked})).then(function(){toast('บันทึกแล้ว');viewRound(r.round_id)})};
+  $('dl').onclick=function(){if(confirm('ลบรอบนี้พร้อมรายชื่อและเกณฑ์?'))call('api_deleteRound',r.round_id).then(function(){location.hash='#/course/'+r.course_id}).catch(function(e){toast(e.message)})};
 }
 
-/* ---------- ติดตั้ง ---------- */
-function setup() {
-  var ss = ss_();
-  Object.keys(SHEETS).forEach(function (n) {
-    var sh = ss.getSheetByName(n) || ss.insertSheet(n), cols = SHEETS[n];
-    if (sh.getLastRow() < 1) { sh.getRange(1, 1, 1, cols.length).setValues([cols]); sh.setFrozenRows(1); }
-  });
-  var have = {}; rows_('Config').forEach(function (r) { have[str_(r.key)] = true; });
-  var add = [];
-  Object.keys(DEFAULTS).forEach(function (k) { if (!have[k]) add.push({ key: k, value: DEFAULTS[k] }); });
-  appendRows_('Config', add);
-  memo_.cfg = null;
-  return 'ตั้งค่าเรียบร้อย (เพิ่ม ' + add.length + ' ค่า)';
-}
-function onOpen() {
-  try { SpreadsheetApp.getUi().createMenu('Peer').addItem('ตั้งค่าแท็บและค่าเริ่มต้น', 'setup').addToUi(); } catch (e) {}
-}
-
-/* ---------- เว็บแอป ---------- */
-function doGet() {
-  return ContentService.createTextOutput('Peer API').setMimeType(ContentService.MimeType.TEXT);
-}
-function doPost(e) {
-  var out;
-  try {
-    var p = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    if (p.action !== 'api') throw new Error('ไม่รู้จักคำสั่ง');
-    out = { ok: true, data: callApi_(p) };
-  } catch (err) {
-    out = { ok: false, error: String(err && err.message ? err.message : err) };
+/* ---------- แอดมิน ---------- */
+function viewAdmin(){
+  setApp('<div class="wrap">'+bar('อนุมัติผู้ใช้','#/')+'<div id="pl" class="muted">กำลังโหลด…</div></div>');
+  function show(list){
+    $('pl').innerHTML=list.length?list.map(function(p){return '<div class="card"><b>'+esc(p.title)+' '+esc(p.name)+'</b><div class="hint">'+esc(p.emails.join(', '))+' · '+esc(p.org_id)+' · ขอเมื่อ '+esc(p.at)+'</div><div style="margin-top:8px"><button class="btn small" data-a="'+p.user_id+'">อนุมัติ</button> <button class="btn danger small" data-r="'+p.user_id+'">ไม่อนุมัติ</button></div></div>'}).join(''):'<div class="card muted">ไม่มีคำขอที่รออนุมัติ</div>';
+    [].forEach.call(document.querySelectorAll('[data-a]'),function(b){b.onclick=function(){run(b,call('api_decide',b.dataset.a,'active')).then(show)}});
+    [].forEach.call(document.querySelectorAll('[data-r]'),function(b){b.onclick=function(){if(confirm('ไม่อนุมัติผู้ใช้นี้?'))run(b,call('api_decide',b.dataset.r,'rejected')).then(show)}});
   }
-  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
-}
-var GLOBAL_ = this;
-function callApi_(p) {
-  var fn = String(p.fn || '');
-  if (!/^api_[A-Za-z0-9]+$/.test(fn)) throw new Error('ไม่รู้จักคำสั่ง');
-  var f = GLOBAL_ && GLOBAL_[fn];
-  if (typeof f !== 'function') { try { f = eval(fn); } catch (e) { f = null; } }
-  if (typeof f !== 'function') throw new Error('ไม่รู้จักคำสั่ง');
-  var v = f.apply(null, Array.isArray(p.args) ? p.args : []);
-  return v === undefined ? null : v;
+  call('api_pending').then(show).catch(function(e){toast(e.message)});
 }
 
-/* ---------- OTP + เซสชัน ---------- */
-function genCode_() {
-  var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + ':' + Date.now());
-  var n = 0;
-  for (var i = 0; i < 6; i++) n = n * 256 + ((d[i] + 256) % 256);
-  return pad_(n % 1000000, 6);
-}
-function mailCode_(email, code, mins) {
-  MailApp.sendEmail({
-    to: email, name: 'Peer', subject: 'รหัสเข้าสู่ระบบ: ' + code,
-    htmlBody: '<div style="font-family:sans-serif;max-width:420px"><p>รหัสเข้าสู่ระบบ Peer (นำเสนอและประเมินโดยเพื่อน)</p>' +
-      '<p style="font-size:32px;letter-spacing:6px;font-weight:bold;color:#1F4FB4;margin:12px 0">' + code + '</p>' +
-      '<p>รหัสนี้ใช้ได้ภายใน ' + mins + ' นาที หากคุณไม่ได้ขอรหัส ให้ละเว้นอีเมลนี้</p></div>'
-  });
-}
-function isAdminEmails_(emails) {
-  var a = cfg_('admin_emails').toLowerCase().split(/[,;\s]+/).filter(Boolean);
-  return emails.some(function (e) { return a.indexOf(e) >= 0; });
-}
-/** ข้อมูลผู้ใช้ที่ส่งให้หน้าเว็บ */
-function me_(userId) {
-  var d = dir_(), u = d.getUser(userId), emails = d.emailsOf(userId);
-  return { user_id: userId, name: u ? u.name : '', title: u ? u.title : '', org_id: u ? u.org_id : '', email: emails[0] || '',
-    admin: isAdminEmails_(emails) };
-}
-function newSession_(userId, device) {
-  var token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
-  appendRows_('Sessions', [{ token_hash: sha_(token), user_id: userId, device: clean_(device, 80) || 'ไม่ระบุอุปกรณ์',
-    created_at: stamp_(), last_used: stamp_(), expires_at: plusDays_(Number(cfg_('session_days')) || 30), status: 'active' }]);
-  return token;
-}
-function auth_(token) {
-  if (!token || typeof token !== 'string' || token.length < 32) throw new Error('AUTH_REQUIRED');
-  var h = sha_(token);
-  var s = rows_('Sessions').filter(function (r) { return str_(r.token_hash) === h; })[0];
-  if (!s || str_(s.status) !== 'active' || str_(s.expires_at) < stamp_()) throw new Error('AUTH_REQUIRED');
-  var d = dir_(), uid = str_(s.user_id), u = d.getUser(uid);
-  if (!u || u.status !== 'active' || !d.accessOf(uid, SYSTEM)) throw new Error('AUTH_REQUIRED');
-  if (Date.now() - ts_(str_(s.last_used)) > 6 * 3600 * 1000) {
-    s.last_used = stamp_();
-    s.expires_at = plusDays_(Number(cfg_('session_days')) || 30);
-    writeRow_('Sessions', s);
-  }
-  return { user_id: uid, session: s, emails: d.emailsOf(uid) };
-}
-function authAdmin_(token) {
-  var a = auth_(token);
-  if (!isAdminEmails_(a.emails)) throw new Error('ไม่มีสิทธิ์ใช้งานส่วนนี้');
-  return a;
-}
-
-/** รายชื่อหน่วยงานสำหรับหน้าลงทะเบียน (ไม่ต้องล็อกอิน) */
-function api_orgs() {
-  return dir_().listOrgs().map(function (o) { return { org_id: o.org_id, name: o.name }; });
-}
-
-/** ขอรหัสเข้าระบบทางอีเมล — ใช้ทั้งอาจารย์ที่มีบัญชีแล้วและผู้สมัครใหม่ */
-function api_requestOtp(email) {
-  email = normEmail_(email);
-  if (!validEmail_(email)) throw new Error('รูปแบบอีเมลไม่ถูกต้อง');
-  var cache = CacheService.getScriptCache();
-  if (cache.get('otpreq:' + email)) throw new Error('ขอรหัสบ่อยเกินไป กรุณารอ 1 นาที');
-  cache.put('otpreq:' + email, '1', 60);
-  var mins = Number(cfg_('otp_minutes')) || 10;
-  var code = genCode_();
-  cache.put('otp:' + email, JSON.stringify({ h: sha_(code + ':' + email), t: 0 }), mins * 60);
-  mailCode_(email, code, mins);
-  return { minutes: mins };
-}
-
-/** ผลหลังยืนยันตัวตนด้วยอีเมลแล้ว: เข้าได้ / รออนุมัติ / ต้องกรอกข้อมูลสมัคร */
-function enter_(email, device, profile) {
-  var d = dir_();
-  var exists = d.findByIdentity('email', email);
-  if (!exists && !profile) {
-    CacheService.getScriptCache().put('ver:' + email, '1', 900);
-    return { need_register: true, email: email };
-  }
-  var p = { email: email, system: SYSTEM };
-  if (profile) { p.first_name = profile.first_name; p.last_name = profile.last_name; p.org_id = profile.org_id; p.title = profile.title; }
-  var r = d.registerInstructor(p);
-  if (r.status === 'pending') return { pending: true, email: email };
-  if (r.status !== 'active') throw new Error('คำขอใช้งานของบัญชีนี้ไม่ได้รับอนุมัติ กรุณาติดต่อผู้ดูแลระบบ');
-  var token = newSession_(r.user_id, device);
-  return { token: token, user: me_(r.user_id) };
-}
-
-function api_verifyOtp(email, code, device) {
-  email = normEmail_(email);
-  code = String(code || '').replace(/\s/g, '');
-  var cache = CacheService.getScriptCache();
-  var raw = cache.get('otp:' + email);
-  if (!raw) throw new Error('รหัสไม่ถูกต้องหรือหมดอายุ กรุณาขอรหัสใหม่');
-  var rec = JSON.parse(raw);
-  if (rec.t >= 5) { cache.remove('otp:' + email); throw new Error('กรอกรหัสผิดเกินกำหนด กรุณาขอรหัสใหม่'); }
-  if (rec.h !== sha_(code + ':' + email)) {
-    rec.t++;
-    cache.put('otp:' + email, JSON.stringify(rec), (Number(cfg_('otp_minutes')) || 10) * 60);
-    throw new Error('รหัสไม่ถูกต้อง');
-  }
-  cache.remove('otp:' + email);
-  return enter_(email, device, null);
-}
-
-/** ผู้สมัครใหม่: ส่งข้อมูลหลังยืนยันอีเมลแล้ว (ภายใน 15 นาที) */
-function api_register(email, first, last, orgId, title, device) {
-  email = normEmail_(email);
-  var cache = CacheService.getScriptCache();
-  if (!cache.get('ver:' + email)) throw new Error('หมดเวลายืนยันอีเมล กรุณาขอรหัสใหม่');
-  first = clean_(first, 60); last = clean_(last, 60);
-  if (!first || !last) throw new Error('กรุณากรอกชื่อและนามสกุล');
-  var res = enter_(email, device, { first_name: first, last_name: last, org_id: str_(orgId), title: clean_(title, 30) });
-  cache.remove('ver:' + email);
-  return res;
-}
-
-function api_me(token) { var a = auth_(token); return { user: me_(a.user_id), config: { app_title: cfg_('app_title') } }; }
-function api_logout(token) {
-  var s = auth_(token).session;
-  s.status = 'revoked';
-  writeRow_('Sessions', s);
-  return true;
-}
-
-/* ---------- รายวิชา ---------- */
-function myCourseIds_(a) {
-  var ids = {};
-  rows_('Courses').forEach(function (c) { if (str_(c.owner_id) === a.user_id && str_(c.status) !== 'deleted') ids[str_(c.course_id)] = 'owner'; });
-  rows_('CourseCo').forEach(function (c) {
-    if (a.emails.indexOf(normEmail_(c.email)) >= 0 && !ids[str_(c.course_id)]) ids[str_(c.course_id)] = 'co';
-  });
-  return ids;
-}
-function courseOf_(a, courseId, needOwner) {
-  var c = rows_('Courses').filter(function (r) { return str_(r.course_id) === str_(courseId) && str_(r.status) !== 'deleted'; })[0];
-  var mine = myCourseIds_(a);
-  if (!c || !mine[str_(courseId)]) throw new Error('ไม่พบรายวิชานี้');
-  if (needOwner && mine[str_(courseId)] !== 'owner') throw new Error('เฉพาะอาจารย์เจ้าของรายวิชาเท่านั้นที่ทำรายการนี้ได้');
-  return c;
-}
-function courseView_(c, role) {
-  var co = rows_('CourseCo').filter(function (x) { return str_(x.course_id) === str_(c.course_id); }).map(function (x) { return str_(x.email); });
-  var rounds = rows_('Rounds').filter(function (r) { return str_(r.course_id) === str_(c.course_id); }).length;
-  return { course_id: str_(c.course_id), term: str_(c.term), code: str_(c.code), section: str_(c.section), name: str_(c.name),
-    role: role, co: co, rounds: rounds };
-}
-function api_courses(token) {
-  var a = auth_(token), mine = myCourseIds_(a);
-  return rows_('Courses').filter(function (c) { return mine[str_(c.course_id)]; })
-    .map(function (c) { return courseView_(c, mine[str_(c.course_id)]); })
-    .sort(function (x, y) { return (y.term + y.code + y.section).localeCompare(x.term + x.code + x.section); });
-}
-function api_saveCourse(token, f) {
-  var a = auth_(token);
-  f = f || {};
-  var term = str_(f.term), code = clean_(f.code, 20).toUpperCase(), name = clean_(f.name, 120), sec = str_(f.section);
-  if (!/^[1-3]\/\d{4}$/.test(term)) throw new Error('ภาคเรียนต้องเป็นรูปแบบ 2/2569');
-  if (!code) throw new Error('กรุณากรอกรหัสวิชา');
-  if (!name) throw new Error('กรุณากรอกชื่อวิชา');
-  if (/^\d$/.test(sec)) sec = '0' + sec;
-  if (!/^\d{2}$/.test(sec)) throw new Error('กลุ่มเรียน (section) ต้องเป็นตัวเลข 2 หลัก เช่น 01');
-  return locked_(function () {
-    var all = rows_('Courses').filter(function (c) { return str_(c.status) !== 'deleted'; });
-    var dup = all.filter(function (c) {
-      return str_(c.owner_id) === a.user_id && str_(c.term) === term && str_(c.code) === code && str_(c.section) === sec && str_(c.course_id) !== str_(f.course_id);
-    })[0];
-    if (dup) throw new Error('คุณมีรายวิชา ' + code + ' กลุ่ม ' + sec + ' ภาคเรียน ' + term + ' อยู่แล้ว');
-    if (f.course_id) {
-      var c = courseOf_(a, f.course_id, true);
-      c.term = term; c.code = code; c.section = sec; c.name = name; c.updated_at = stamp_();
-      writeRow_('Courses', c);
-      return courseView_(c, 'owner');
-    }
-    var mineN = all.filter(function (c) { return str_(c.owner_id) === a.user_id; }).length;
-    if (mineN >= Number(cfg_('max_courses'))) throw new Error('จำนวนรายวิชาถึงขีดจำกัดแล้ว');
-    var row = { course_id: uid_('C'), owner_id: a.user_id, term: term, code: code, section: sec, name: name, status: 'active', created_at: stamp_(), updated_at: stamp_() };
-    appendRows_('Courses', [row]);
-    return courseView_(row, 'owner');
-  });
-}
-function api_deleteCourse(token, courseId) {
-  var a = auth_(token), c = courseOf_(a, courseId, true);
-  return locked_(function () {
-    var rids = rows_('Rounds').filter(function (r) { return str_(r.course_id) === str_(courseId); }).map(function (r) { return str_(r.round_id); });
-    removeWhere_('Roster', function (r) { return rids.indexOf(str_(r.round_id)) >= 0; });
-    removeWhere_('Criteria', function (r) { return rids.indexOf(str_(r.round_id)) >= 0; });
-    removeWhere_('Rounds', function (r) { return str_(r.course_id) === str_(courseId); });
-    removeWhere_('CourseCo', function (r) { return str_(r.course_id) === str_(courseId); });
-    c.status = 'deleted'; c.updated_at = stamp_();
-    writeRow_('Courses', c);
-    return true;
-  });
-}
-function api_addCo(token, courseId, email) {
-  var a = auth_(token); courseOf_(a, courseId, true);
-  email = normEmail_(email);
-  if (!validEmail_(email)) throw new Error('รูปแบบอีเมลไม่ถูกต้อง');
-  if (a.emails.indexOf(email) >= 0) throw new Error('นี่คืออีเมลของคุณเอง');
-  return locked_(function () {
-    var has = rows_('CourseCo').some(function (x) { return str_(x.course_id) === str_(courseId) && normEmail_(x.email) === email; });
-    if (!has) appendRows_('CourseCo', [{ course_id: str_(courseId), email: email, added_at: stamp_() }]);
-    return courseView_(courseOf_(a, courseId, true), 'owner');
-  });
-}
-function api_removeCo(token, courseId, email) {
-  var a = auth_(token); courseOf_(a, courseId, true);
-  email = normEmail_(email);
-  return locked_(function () {
-    removeWhere_('CourseCo', function (x) { return str_(x.course_id) === str_(courseId) && normEmail_(x.email) === email; });
-    return courseView_(courseOf_(a, courseId, true), 'owner');
-  });
-}
-
-/* ---------- รอบประเมิน ---------- */
-function roundOf_(a, roundId, needOwner) {
-  var r = rows_('Rounds').filter(function (x) { return str_(x.round_id) === str_(roundId); })[0];
-  if (!r) throw new Error('ไม่พบรอบประเมินนี้');
-  courseOf_(a, r.course_id, needOwner);
-  return r;
-}
-function groupsOf_(roundId) {
-  var g = {};
-  rows_('Roster').filter(function (r) { return str_(r.round_id) === str_(roundId); }).forEach(function (r) {
-    var k = str_(r.group_no);
-    (g[k] = g[k] || []).push({ student_id: str_(r.student_id), name: str_(r.name) });
-  });
-  return Object.keys(g).sort(groupCmp_).map(function (k) { return { group: k, members: g[k] }; });
-}
-function groupCmp_(x, y) {
-  var nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
-  if (nx && ny) return Number(x) - Number(y);
-  if (nx) return -1;
-  if (ny) return 1;
-  return x < y ? -1 : x > y ? 1 : 0;
-}
-function criteriaOf_(roundId) {
-  return rows_('Criteria').filter(function (r) { return str_(r.round_id) === str_(roundId); })
-    .sort(function (x, y) { return Number(x.no) - Number(y.no); })
-    .map(function (r) { return { no: Number(r.no), name: str_(r.name), weight: Number(r.weight) }; });
-}
-function roundView_(r) {
-  var groups = groupsOf_(r.round_id), crit = criteriaOf_(r.round_id), n = 0;
-  groups.forEach(function (g) { n += g.members.length; });
-  var wsum = crit.reduce(function (s, c) { return s + c.weight; }, 0);
-  return { round_id: str_(r.round_id), course_id: str_(r.course_id), name: str_(r.name), status: str_(r.status) || 'draft',
-    allow_fallback: str_(r.allow_fallback) === '1', allow_comment: str_(r.allow_comment) !== '0',
-    groups: groups.length, students: n, criteria: crit.length, ready: groups.length > 0 && crit.length > 0 && wsum === 100 };
-}
-function api_rounds(token, courseId) {
-  var a = auth_(token); courseOf_(a, courseId, false);
-  return rows_('Rounds').filter(function (r) { return str_(r.course_id) === str_(courseId); })
-    .sort(function (x, y) { return str_(x.created_at) < str_(y.created_at) ? -1 : 1; }).map(roundView_);
-}
-function api_round(token, roundId) {
-  var a = auth_(token), r = roundOf_(a, roundId, false);
-  var v = roundView_(r);
-  v.group_list = groupsOf_(roundId);
-  v.criteria_list = criteriaOf_(roundId);
-  return v;
-}
-function api_saveRound(token, f) {
-  var a = auth_(token);
-  f = f || {};
-  var name = clean_(f.name, 80);
-  if (!name) throw new Error('กรุณากรอกชื่อรอบประเมิน');
-  return locked_(function () {
-    if (f.round_id) {
-      var r = roundOf_(a, f.round_id, true);
-      r.name = name; r.allow_fallback = f.allow_fallback ? '1' : '0'; r.allow_comment = f.allow_comment === false ? '0' : '1'; r.updated_at = stamp_();
-      writeRow_('Rounds', r);
-      return roundView_(r);
-    }
-    courseOf_(a, f.course_id, true);
-    var row = { round_id: uid_('R'), course_id: str_(f.course_id), name: name, status: 'draft',
-      allow_fallback: f.allow_fallback ? '1' : '0', allow_comment: f.allow_comment === false ? '0' : '1', created_at: stamp_(), updated_at: stamp_() };
-    appendRows_('Rounds', [row]);
-    return roundView_(row);
-  });
-}
-function api_deleteRound(token, roundId) {
-  var a = auth_(token); roundOf_(a, roundId, true);
-  return locked_(function () {
-    removeWhere_('Roster', function (r) { return str_(r.round_id) === str_(roundId); });
-    removeWhere_('Criteria', function (r) { return str_(r.round_id) === str_(roundId); });
-    removeWhere_('Rounds', function (r) { return str_(r.round_id) === str_(roundId); });
-    return true;
-  });
-}
-
-/* ---------- รายชื่อกลุ่ม (อัปโหลด/วางข้อความ) ---------- */
-/** แยกข้อความเป็นแถว: รหัส, ชื่อ, กลุ่ม — รองรับ CSV, แท็บ (วางจาก Excel/Sheets) และเว้นวรรค */
-function parseRoster_(text) {
-  var lines = String(text || '').replace(/\r/g, '').split('\n'), out = [], errors = [], n = 0;
-  lines.forEach(function (raw, i) {
-    var line = raw.replace(/\u00a0/g, ' ').trim();
-    if (!line) return;
-    var id, name, grp, parts;
-    if (/[,\t]/.test(line)) {
-      parts = line.split(/[,\t]/).map(function (x) { return x.replace(/^"|"$/g, '').trim(); });
-      id = parts[0]; grp = parts[parts.length - 1]; name = parts.slice(1, -1).join(' ').trim();
-      if (parts.length < 3) { id = parts[0]; name = ''; grp = parts[1] || ''; }
-    } else {
-      parts = line.split(/\s+/);
-      id = parts[0]; grp = parts.length > 1 ? parts[parts.length - 1] : ''; name = parts.slice(1, -1).join(' ');
-    }
-    if (!/^\d+$/.test(id) && n === 0 && /รหัส|id|student/i.test(line)) return;   // บรรทัดหัวตาราง
-    n++;
-    out.push({ line: i + 1, student_id: id, name: clean_(name, 100), group: clean_(grp, 20) });
-  });
-  return { rows: out, errors: errors };
-}
-/** ตรวจรายชื่อ คืน {groups, errors, warnings, total} — errors ว่าง = บันทึกได้ */
-function checkRoster_(text) {
-  var p = parseRoster_(text), errors = [], warnings = [], seen = {}, groups = {}, total = 0;
-  if (!p.rows.length) errors.push('ไม่พบรายชื่อ กรุณาวางข้อมูลรูปแบบ: รหัสนักศึกษา, ชื่อ-สกุล, กลุ่ม');
-  if (p.rows.length > Number(cfg_('max_roster'))) errors.push('รายชื่อเกิน ' + cfg_('max_roster') + ' คน');
-  var good = [];
-  p.rows.forEach(function (r) {
-    var bad = false;
-    if (!/^\d{8}$/.test(r.student_id)) { errors.push('บรรทัด ' + r.line + ': รหัสนักศึกษา "' + r.student_id + '" ต้องเป็นตัวเลข 8 หลัก'); bad = true; }
-    if (!r.name) { errors.push('บรรทัด ' + r.line + ': ไม่มีชื่อ-สกุล'); bad = true; }
-    if (!r.group) { errors.push('บรรทัด ' + r.line + ': ไม่มีกลุ่ม'); bad = true; }
-    if (bad) return;
-    if (seen[r.student_id]) {
-      if (seen[r.student_id].group === r.group) errors.push('บรรทัด ' + r.line + ': รหัส ' + r.student_id + ' ซ้ำในกลุ่ม ' + r.group);
-      else errors.push('บรรทัด ' + r.line + ': รหัส ' + r.student_id + ' อยู่หลายกลุ่ม (กลุ่ม ' + seen[r.student_id].group + ' และ ' + r.group + ')');
-      return;
-    }
-    seen[r.student_id] = r;
-    (groups[r.group] = groups[r.group] || []).push(r);
-    good.push(r); total++;
-  });
-  var keys = Object.keys(groups).sort(groupCmp_);
-  keys.forEach(function (k) { if (groups[k].length === 1) warnings.push('กลุ่ม ' + k + ' มีสมาชิก 1 คน'); });
-  return { groups: keys.map(function (k) { return { group: k, count: groups[k].length, members: groups[k] }; }),
-    group_count: keys.length, total: total, errors: errors.slice(0, 30), error_count: errors.length, warnings: warnings, rows: good };
-}
-function api_previewRoster(token, roundId, text) {
-  var a = auth_(token); roundOf_(a, roundId, true);
-  var c = checkRoster_(text);
-  delete c.rows;
-  return c;
-}
-function api_saveRoster(token, roundId, text) {
-  var a = auth_(token), r = roundOf_(a, roundId, true);
-  var c = checkRoster_(text);
-  if (c.error_count) throw new Error('รายชื่อยังมีข้อผิดพลาด ' + c.error_count + ' รายการ กรุณาแก้ไขก่อนบันทึก');
-  if (str_(r.status) === 'open') throw new Error('รอบนี้เปิดประเมินอยู่ ไม่สามารถเปลี่ยนรายชื่อได้');
-  return locked_(function () {
-    removeWhere_('Roster', function (x) { return str_(x.round_id) === str_(roundId); });
-    appendRows_('Roster', c.rows.map(function (x) { return { round_id: str_(roundId), student_id: x.student_id, name: x.name, group_no: x.group }; }));
-    r.updated_at = stamp_();
-    writeRow_('Rounds', r);
-    return { groups: c.group_count, students: c.total };
-  });
-}
-
-/* ---------- เกณฑ์การประเมิน ---------- */
-function api_saveCriteria(token, roundId, list) {
-  var a = auth_(token), r = roundOf_(a, roundId, true);
-  if (str_(r.status) === 'open') throw new Error('รอบนี้เปิดประเมินอยู่ ไม่สามารถเปลี่ยนเกณฑ์ได้');
-  if (!Array.isArray(list) || list.length < 1 || list.length > 6) throw new Error('ต้องมีเกณฑ์ 1–6 ข้อ');
-  var sum = 0, rows = [];
-  list.forEach(function (c, i) {
-    var name = clean_(c && c.name, 100), w = Number(c && c.weight);
-    if (!name) throw new Error('เกณฑ์ข้อ ' + (i + 1) + ' ยังไม่มีชื่อ');
-    if (!isFinite(w) || w <= 0 || Math.floor(w) !== w) throw new Error('น้ำหนักข้อ ' + (i + 1) + ' ต้องเป็นจำนวนเต็มมากกว่า 0');
-    sum += w;
-    rows.push({ round_id: str_(roundId), no: i + 1, name: name, weight: w });
-  });
-  if (sum !== 100) throw new Error('น้ำหนักรวมต้องเท่ากับ 100% (ตอนนี้ ' + sum + '%)');
-  return locked_(function () {
-    removeWhere_('Criteria', function (x) { return str_(x.round_id) === str_(roundId); });
-    appendRows_('Criteria', rows);
-    r.updated_at = stamp_();
-    writeRow_('Rounds', r);
-    return criteriaOf_(roundId);
-  });
-}
-
-/* ---------- แอดมิน: อนุมัติผู้สมัครที่ใช้ Gmail ---------- */
-function api_pending(token) {
-  authAdmin_(token);
-  return dir_().listAccessByStatus(SYSTEM, 'pending');
-}
-function api_decide(token, userId, decision) {
-  var a = authAdmin_(token);
-  if (decision !== 'active' && decision !== 'rejected') throw new Error('คำสั่งไม่ถูกต้อง');
-  dir_().setAccessStatus(str_(userId), SYSTEM, decision, a.emails[0] || a.user_id);
-  var d = dir_(), u = d.getUser(userId);
-  if (decision === 'active' && u) {
-    var em = d.emailsOf(userId)[0];
-    if (em) { try { MailApp.sendEmail({ to: em, name: 'Peer', subject: 'บัญชี Peer ของคุณได้รับอนุมัติแล้ว',
-      body: 'บัญชีของคุณได้รับอนุมัติแล้ว เข้าใช้งานได้ด้วยอีเมลนี้ โดยขอรหัสผ่านทางอีเมลที่หน้าเข้าสู่ระบบ' }); } catch (e) {} }
-  }
-  return api_pending(token);
-}
+/* ---------- เริ่มต้น ---------- */
+(function(){
+  var t=lsGet('peer_token');
+  if(!t){renderLogin();return}
+  S.token=t;
+  api('api_me',t).then(function(r){setUser(r.user);route()}).catch(function(){S.token='';lsSet('peer_token','');renderLogin()});
+})();
+</script>
+</body>
+</html>
