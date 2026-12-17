@@ -360,7 +360,7 @@ function paneCrit(r){
 }
 
 function paneLive(r){
-  $('pane').innerHTML='<div class="muted">กำลังโหลด…</div>';
+  var pn0=$('pane');if(!pn0)return;pn0.innerHTML='<div class="muted">กำลังโหลด…</div>';
   Promise.all([call('api_submissions',r.round_id),call('api_liveInfo',r.round_id)]).then(function(x){
     var subs=x[0],li=x[1],base=location.origin+location.pathname.replace(/[^\/]*$/,'')+'present.html#'+r.round_id+'.'+li.view_key;
     var done=subs.filter(function(g){return g.submission}).length;
@@ -369,9 +369,10 @@ function paneLive(r){
       '<div class="hint" style="margin-top:10px">รหัสห้อง <b>'+esc(li.room_code)+'</b> · เข้ามารอแล้ว '+li.waiting+' จาก '+li.total+' คน'+(li.join_url?'':' · <span class="err">ยังไม่ได้ตั้งค่า liff_id ใน Config</span>')+'</div></div>';
     h+='<div class="card"><div class="row"><b>การส่งงานของกลุ่ม</b><span class="chip '+(done===subs.length&&subs.length?'ok':'warn')+'">ส่งแล้ว '+done+'/'+subs.length+'</span></div>'+
       (subs.length?subs.map(function(g){var s=g.submission;return '<div class="row" style="margin-top:8px"><span>กลุ่ม '+esc(g.group)+' <span class="hint">('+g.members+' คน)</span></span>'+(s?'<span><a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+(s.kind==='file'?esc(s.file_name||'ไฟล์'):'ลิงก์')+'</a> <span class="hint">'+esc(s.by_name)+'</span></span>':'<span class="chip gray">ยังไม่ส่ง</span>')+'</div>'}).join(''):'<div class="hint">ยังไม่มีรายชื่อกลุ่ม</div>')+'</div>';
-    $('pane').innerHTML=h;
+    var pn=$('pane');if(!pn||pn!==pn0)return;   // ผู้ใช้เปลี่ยนหน้า/แท็บไปแล้ว
+    pn.innerHTML=h;
     $('cpl').onclick=function(){try{navigator.clipboard.writeText(base);toast('คัดลอกแล้ว')}catch(e){toast('คัดลอกไม่ได้ กรุณาคัดลอกจากปุ่มเปิดหน้าฉาย')}};
-  }).catch(function(e){$('pane').innerHTML='<div class="err">'+esc(e.message)+'</div>'});
+  }).catch(function(e){var pn=$('pane');if(pn&&pn===pn0)pn.innerHTML='<div class="err">'+esc(e&&e.message||e)+'</div>';toast('นำเสนอ: '+(e&&e.message||e))});
 }
 function paneSet(r){
   $('pane').innerHTML='<div class="card"><div class="field"><label>ชื่อรอบ</label><input class="in" id="rn" value="'+esc(r.name)+'"></div>'+
