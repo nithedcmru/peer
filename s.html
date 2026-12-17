@@ -27,6 +27,12 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}h2,h3{margin:0}
 .in.otp{text-align:center;font-size:24px;letter-spacing:8px}
 .field{margin-bottom:12px}.field label{display:block;font-weight:600;font-size:14px;margin-bottom:4px}
 .tabs{display:flex;gap:6px;margin:10px 0}.tab{flex:1;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;font-weight:600;color:var(--muted)}.tab.on{background:var(--blue);border-color:var(--blue);color:#fff}
+
+.sc{display:flex;gap:6px;margin:6px 0 12px}.sc button{flex:1;padding:12px 0;border:1px solid var(--line);background:#fff;border-radius:10px;font-weight:700;font-size:16px;color:var(--muted)}
+.sc button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.ta{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;min-height:70px;font:inherit}
+table.rs{width:100%;border-collapse:collapse}table.rs td,table.rs th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}table.rs tr.me{background:#FFF4E5;font-weight:700}
+.lk{background:none;border:0;color:var(--blue);text-decoration:underline;padding:0;font-size:13.5px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;border-radius:10px;padding:10px 16px;max-width:90%;z-index:9}
 </style>
 </head>
@@ -37,6 +43,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}h2,h3{margin:0}
 <script>
 var API_URL=(window.PEER_CONFIG||{}).API_URL||'',LIFF_ID=(window.PEER_CONFIG||{}).LIFF_ID||'';
 var S={token:'',idToken:'',sid:'',name:'',rounds:[],join:new URLSearchParams(location.search).get('r')||''};
+window.addEventListener('unhandledrejection',function(e){e.preventDefault()});
 function $(i){return document.getElementById(i)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function toast(m){var t=$('toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toast.t);toast.t=setTimeout(function(){t.classList.add('hide')},3500)}
@@ -46,7 +53,7 @@ function api(fn){var a=[].slice.call(arguments,1);
    .then(function(r){return r.json()}).then(function(j){if(!j.ok){if(/AUTH_REQUIRED/.test(j.error||''))return reenter().then(function(){return api.apply(null,[fn].concat(a.map(function(x,i){return i===0&&x===S.oldToken?S.token:x})))});throw new Error(j.error||'เกิดข้อผิดพลาด')}return j.data})}
 function call(fn){var a=[].slice.call(arguments,1);S.oldToken=S.token;return api.apply(null,[fn,S.token].concat(a))}
 function busy(btn,p){if(btn)btn.disabled=true;return p.then(function(v){if(btn)btn.disabled=false;return v},function(e){if(btn)btn.disabled=false;toast(e.message);throw e})}
-function reenter(){return api('api_stuEnter',liff.getIDToken(),'LIFF').then(function(r){if(r.status!=='ok')throw new Error('ต้องผูกบัญชีใหม่');S.token=r.token})}
+function reenter(){if(S.fb)return Promise.reject(new Error('หมดเวลา กรุณาเข้าใหม่ด้วยรหัสห้อง'));return api('api_stuEnter',liff.getIDToken(),'LIFF').then(function(r){if(r.status!=='ok')throw new Error('ต้องผูกบัญชีใหม่');S.token=r.token})}
 function start(){
   if(!API_URL||!LIFF_ID){setApp('<div class="card err">ยังไม่ได้ตั้งค่า API_URL / LIFF_ID ใน config.js</div>');return}
   liff.init({liffId:LIFF_ID}).then(function(){
@@ -58,7 +65,8 @@ function start(){
 }
 function linkStep1(){
   setApp('<div class="card"><h3>ผูกบัญชีนักศึกษา</h3><p class="hint">ครั้งแรกเท่านั้น ระบบจะส่งรหัส 6 หลักไปที่อีเมลมหาวิทยาลัยของคุณ (รหัสนักศึกษา@g.cmru.ac.th)</p>'+
-   '<div class="field"><label>รหัสนักศึกษา</label><input class="in" id="sid" inputmode="numeric" maxlength="8" autocomplete="off"><div class="hint">เลข 8 หลัก</div></div><button class="btn full" id="go">ขอรหัส</button></div>');
+   '<div class="field"><label>รหัสนักศึกษา</label><input class="in" id="sid" inputmode="numeric" maxlength="8" autocomplete="off"><div class="hint">เลข 8 หลัก</div></div><button class="btn full" id="go">ขอรหัส</button><p style="margin:14px 0 0"><button class="lk" id="fbl">เข้าอีเมลมหาวิทยาลัยไม่ได้? ให้คะแนนด้วยรหัสห้อง</button></p></div>');
+  $('fbl').onclick=fbForm;
   $('go').onclick=function(){var sid=$('sid').value.replace(/\s/g,'');
     busy($('go'),api('api_stuLinkRequest',liff.getIDToken(),sid)).then(function(r){linkStep2(sid,r)})};
 }
@@ -68,17 +76,58 @@ function linkStep2(sid,r){
   $('ok').onclick=function(){busy($('ok'),api('api_stuLinkVerify',liff.getIDToken(),sid,$('code').value,'LIFF')).then(function(r){S.token=r.token;S.sid=r.student_id;S.name=r.name;home()})};
   $('back').onclick=linkStep1;
 }
+function fbForm(){
+  setApp('<div class="card"><h3>ให้คะแนนด้วยรหัสห้อง</h3><p class="hint">ใช้เมื่อผู้สอนเปิดทางสำรองไว้ คะแนนจะถูกทำเครื่องหมายว่า “ไม่ยืนยันตัวตน” ผู้สอนเป็นผู้เลือกว่าจะนับหรือไม่</p>'+
+   '<div class="field"><label>รหัสนักศึกษา</label><input class="in" id="fs" inputmode="numeric" maxlength="8" autocomplete="off"></div>'+
+   '<div class="field"><label>รหัสห้อง 4 หลัก</label><div class="hint">ดูจากหน้าจอห้องเรียน</div><input class="in" id="fc" inputmode="numeric" maxlength="4" autocomplete="off"></div>'+
+   '<button class="btn full" id="fg">เข้าร่วม</button><p><button class="btn ghost small" id="fb2">กลับ</button></p></div>');
+  $('fb2').onclick=linkStep1;
+  $('fg').onclick=function(){busy($('fg'),api('api_fbEnter',$('fs').value,$('fc').value,'LIFF')).then(function(r){S.fb=true;S.token=r.token;S.sid=r.student_id;S.name=r.name;S.join=r.round_id;liveOnly()})};
+}
+function liveOnly(){
+  setApp('<div class="hint" style="margin-bottom:8px">'+esc(S.sid)+' · '+esc(S.name)+' · <span class="chip warn">ไม่ยืนยันตัวตน</span></div><div id="live"></div>');
+  startLive();
+}
+var LV={t:null,sig:'',draft:{}};
+function startLive(){clearInterval(LV.t);LV.sig='';pollLive();LV.t=setInterval(pollLive,3000)}
+function pollLive(){
+  if(!S.join||!$('live')){clearInterval(LV.t);return}
+  call('api_myLive',S.join).then(drawLive).catch(function(e){if(/AUTH_REQUIRED|หมดเวลา/.test(e.message)){clearInterval(LV.t)}})
+}
+function drawLive(d){
+  var box=$('live');if(!box)return;
+  var sig=JSON.stringify([d.started,d.group,d.scoring,d.own,d.published,d.mine,d.results]);
+  if(sig===LV.sig)return;LV.sig=sig;
+  var h='';
+  if(!d.started)h='<div class="card" style="border-color:var(--ok)"><b style="color:var(--ok)">เข้าร่วมแล้ว</b><div class="hint">'+esc(d.round_name)+' · กลุ่ม '+esc(d.my_group)+' · รอผู้สอนเริ่มนำเสนอ</div></div>';
+  else if(d.own)h='<div class="card"><b>กลุ่มของคุณกำลังนำเสนอ</b><div class="hint">ให้คะแนนกลุ่มตัวเองไม่ได้ รอกลุ่มถัดไป</div></div>';
+  else if(!d.scoring)h='<div class="card"><b>กลุ่ม '+esc(d.group)+'</b><div class="hint">'+(d.mine?'ส่งคะแนนของคุณแล้ว ปิดรับคะแนนแล้ว':'ปิดรับคะแนนแล้ว รอกลุ่มถัดไป')+'</div></div>';
+  else{
+    var dr=LV.draft[d.group]||(d.mine?{s:d.mine.scores.slice(),c:d.mine.comment}:{s:[],c:''});LV.draft[d.group]=dr;
+    h='<div class="card"><div class="row"><b>ให้คะแนนกลุ่ม '+esc(d.group)+'</b>'+(d.mine?'<span class="chip ok">ส่งแล้ว (แก้ไขได้)</span>':'')+'</div><div class="hint">'+esc((d.members||[]).join(' · '))+'</div><div style="margin-top:10px">'+
+     d.criteria.map(function(c,i){return '<div><b>'+(i+1)+'. '+esc(c.name)+'</b> <span class="hint">('+c.weight+'%)</span><div class="sc" data-i="'+i+'">'+[1,2,3,4,5].map(function(v){return '<button data-v="'+v+'"'+(dr.s[i]===v?' class="on"':'')+'>'+v+'</button>'}).join('')+'</div></div>'}).join('')+
+     (d.allow_comment?'<div class="field"><label>ข้อเสนอแนะ (ไม่บังคับ)</label><textarea class="ta" id="cmt" maxlength="300">'+esc(dr.c)+'</textarea></div>':'')+
+     '<button class="btn full" id="sbm">'+(d.mine?'บันทึกการแก้ไข':'ส่งคะแนน')+'</button><div class="hint" style="margin-top:6px">1 = ควรปรับปรุง · 5 = ดีมาก · ไม่เปิดเผยชื่อผู้ให้คะแนน</div></div></div>';
+  }
+  if(d.published&&d.results)h+='<div class="card"><b>ผลคะแนนเฉลี่ย</b> <span class="hint">(เต็ม 5)</span><table class="rs"><tr><th>กลุ่ม</th><th>คะแนนเฉลี่ย</th></tr>'+d.results.map(function(r){return '<tr'+(r.mine?' class="me"':'')+'><td>กลุ่ม '+esc(r.group)+(r.mine?' (ของคุณ)':'')+'</td><td>'+(r.avg==null?'-':r.avg.toFixed(2))+'</td></tr>'}).join('')+'</table></div>';
+  box.innerHTML=h;
+  [].forEach.call(box.querySelectorAll('.sc button'),function(b){b.onclick=function(){var i=Number(b.parentNode.dataset.i),dr=LV.draft[d.group];dr.s[i]=Number(b.dataset.v);[].forEach.call(b.parentNode.children,function(x){x.classList.remove('on')});b.classList.add('on')}});
+  if($('cmt'))$('cmt').oninput=function(){LV.draft[d.group].c=this.value};
+  if($('sbm'))$('sbm').onclick=function(){var dr=LV.draft[d.group];
+    for(var i=0;i<d.criteria.length;i++)if(!dr.s[i]){toast('กรุณาให้คะแนนให้ครบทุกข้อ');return}
+    busy($('sbm'),call('api_submitScore',S.join,d.group,dr.s.slice(0,d.criteria.length),dr.c)).then(function(){toast('บันทึกคะแนนแล้ว');LV.sig='';pollLive()}).catch(function(){LV.sig='';pollLive()})};
+}
 function home(){
+  clearInterval(LV.t);
   setApp('<div class="muted">กำลังโหลด…</div>');
   call('api_myRounds').then(function(d){
     S.rounds=d.rounds;
-    var joinMsg='';
-    var p=S.join?call('api_join',S.join).then(function(j){joinMsg='<div class="card" style="border-color:var(--ok)"><b class="ok" style="color:var(--ok)">เข้าร่วมแล้ว</b><div class="hint">'+esc(j.round_name)+' · กลุ่ม '+esc(j.group)+' · รอผู้สอนเริ่มการให้คะแนน (ส่วนให้คะแนนจะเปิดในขั้นถัดไป)</div></div>'}).catch(function(e){joinMsg='<div class="card err">'+esc(e.message)+'</div>'}):Promise.resolve();
-    return p.then(function(){draw(d,joinMsg)});
+    var p=S.join?call('api_join',S.join).catch(function(e){S.joinErr=e.message}):Promise.resolve();
+    return p.then(function(){draw(d)});
   }).catch(function(e){setApp('<div class="card err">'+esc(e.message)+'</div>')});
 }
-function draw(d,joinMsg){
-  var h='<div class="hint" style="margin-bottom:8px">'+esc(d.student_id)+' · '+esc(d.name)+'</div>'+(joinMsg||'');
+function draw(d){
+  var h='<div class="hint" style="margin-bottom:8px">'+esc(d.student_id)+' · '+esc(d.name)+'</div>'+(S.joinErr?'<div class="card err">'+esc(S.joinErr)+'</div>':'')+(S.join&&!S.joinErr?'<div id="live"></div>':'');
   if(!d.rounds.length)h+='<div class="card muted">ยังไม่มีรอบนำเสนอที่คุณอยู่ในรายชื่อ</div>';
   d.rounds.forEach(function(r,i){
     var s=r.submission;
@@ -90,6 +139,7 @@ function draw(d,joinMsg){
   });
   setApp(h);
   d.rounds.forEach(function(r,i){if(r.can_submit)form(i,'l')});
+  if(S.join&&!S.joinErr)startLive();
   [].forEach.call(document.querySelectorAll('.tab'),function(t){t.onclick=function(){var i=t.dataset.i;[].forEach.call(document.querySelectorAll('#c'+i+' .tab'),function(x){x.classList.remove('on')});t.classList.add('on');form(i,t.dataset.m)}});
   [].forEach.call(document.querySelectorAll('[data-del]'),function(b){b.onclick=function(){if(!confirm('ลบงานที่ส่งของกลุ่ม?'))return;var r=S.rounds[b.dataset.del];busy(b,call('api_clearSubmission',r.round_id)).then(home)}});
 }
