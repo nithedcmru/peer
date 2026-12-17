@@ -300,6 +300,7 @@ function modePaste(r){
 function modeGroup(r){
   $('mode').innerHTML='<div class="card muted">กำลังโหลดรายชื่อวิชา…</div>';
   call('api_courseRoster',r.course_id).then(function(ros){
+    if(!$('mode'))return;   // ผู้ใช้เปลี่ยนแท็บไปแล้ว
     if(!ros.length){$('mode').innerHTML='<div class="card">ยังไม่มีรายชื่อนักศึกษาของวิชานี้<br><span class="hint">ไปที่หน้ารายวิชา แล้วกด “อัปโหลดรายชื่อ” (PDF จาก Reg) ก่อน หรือใช้แท็บ “วางรายชื่อพร้อมกลุ่ม”</span><p><button class="btn small" onclick="location.hash=\'#/course/'+r.course_id+'\'">ไปหน้ารายวิชา</button></p></div>';return}
     var asg={},n=0;
     r.group_list.forEach(function(g){g.members.forEach(function(m){asg[m.student_id]=g.group});if(/^\d+$/.test(g.group))n=Math.max(n,Number(g.group))});
