@@ -263,12 +263,12 @@ function viewHome_form(c){
 function viewRound(id){
   setApp('<div class="wrap"><div id="rb" class="muted">กำลังโหลด…</div></div>');
   call('api_round',id).then(function(r){
-    var h=bar(r.name,'#/course/'+r.course_id)+'<div class="tabs"><button class="tab on" data-t="roster">รายชื่อกลุ่ม</button><button class="tab" data-t="crit">เกณฑ์</button><button class="tab" data-t="set">ตั้งค่า</button></div><div id="pane"></div>';
+    var h=bar(r.name,'#/course/'+r.course_id)+'<div class="tabs"><button class="tab on" data-t="roster">รายชื่อกลุ่ม</button><button class="tab" data-t="crit">เกณฑ์</button><button class="tab" data-t="live">นำเสนอ</button><button class="tab" data-t="set">ตั้งค่า</button></div><div id="pane"></div>';
     document.querySelector('.wrap').innerHTML=h;
     [].forEach.call(document.querySelectorAll('.tab'),function(t){t.onclick=function(){[].forEach.call(document.querySelectorAll('.tab'),function(x){x.classList.remove('on')});t.classList.add('on');pane(t.dataset.t)}});
     pane('roster');
     function pane(w){
-      if(w==='roster')paneRoster(r);else if(w==='crit')paneCrit(r);else paneSet(r);
+      if(w==='roster')paneRoster(r);else if(w==='crit')paneCrit(r);else if(w==='live')paneLive(r);else paneSet(r);
     }
   }).catch(function(e){toast(e.message)});
 }
@@ -357,6 +357,21 @@ function paneCrit(r){
     $('sv').onclick=function(){run($('sv'),call('api_saveCriteria',r.round_id,list.map(function(c){return{name:c.name,weight:Number(c.weight)}}))).then(function(){toast('บันทึกเกณฑ์แล้ว');viewRound(r.round_id)})};
   }
   draw();
+}
+
+function paneLive(r){
+  $('pane').innerHTML='<div class="muted">กำลังโหลด…</div>';
+  Promise.all([call('api_submissions',r.round_id),call('api_liveInfo',r.round_id)]).then(function(x){
+    var subs=x[0],li=x[1],base=location.href.replace(/[^\/]*$/,'')+'present.html#'+r.round_id+'.'+li.view_key;
+    var done=subs.filter(function(g){return g.submission}).length;
+    var h='<div class="card"><b>หน้าฉายนำเสนอ</b><div class="hint" style="margin:4px 0 10px">เปิดบนเครื่องที่ต่อโปรเจกเตอร์ แล้วใช้มือถือเปิดหน้าควบคุมเพื่อเปลี่ยนกลุ่ม</div>'+
+      '<div class="row" style="justify-content:flex-start;flex-wrap:wrap;gap:8px"><a class="btn" href="'+esc(base)+'" target="_blank" rel="noopener">เปิดหน้าฉาย</a><a class="btn ghost" href="'+esc(base)+'.c" target="_blank" rel="noopener">เปิดหน้าควบคุม (มือถือ)</a><button class="btn ghost" id="cpl">คัดลอกลิงก์หน้าฉาย</button></div>'+
+      '<div class="hint" style="margin-top:10px">รหัสห้อง <b>'+esc(li.room_code)+'</b> · เข้ามารอแล้ว '+li.waiting+' จาก '+li.total+' คน'+(li.join_url?'':' · <span class="err">ยังไม่ได้ตั้งค่า liff_id ใน Config</span>')+'</div></div>';
+    h+='<div class="card"><div class="row"><b>การส่งงานของกลุ่ม</b><span class="chip '+(done===subs.length&&subs.length?'ok':'warn')+'">ส่งแล้ว '+done+'/'+subs.length+'</span></div>'+
+      (subs.length?subs.map(function(g){var s=g.submission;return '<div class="row" style="margin-top:8px"><span>กลุ่ม '+esc(g.group)+' <span class="hint">('+g.members+' คน)</span></span>'+(s?'<span><a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+(s.kind==='file'?esc(s.file_name||'ไฟล์'):'ลิงก์')+'</a> <span class="hint">'+esc(s.by_name)+'</span></span>':'<span class="chip gray">ยังไม่ส่ง</span>')+'</div>'}).join(''):'<div class="hint">ยังไม่มีรายชื่อกลุ่ม</div>')+'</div>';
+    $('pane').innerHTML=h;
+    $('cpl').onclick=function(){try{navigator.clipboard.writeText(base);toast('คัดลอกแล้ว')}catch(e){toast('คัดลอกไม่ได้ กรุณาคัดลอกจากปุ่มเปิดหน้าฉาย')}};
+  }).catch(function(e){$('pane').innerHTML='<div class="err">'+esc(e.message)+'</div>'});
 }
 function paneSet(r){
   $('pane').innerHTML='<div class="card"><div class="field"><label>ชื่อรอบ</label><input class="in" id="rn" value="'+esc(r.name)+'"></div>'+
