@@ -59,7 +59,7 @@ function start(){
   liff.init({liffId:LIFF_ID}).then(function(){
     if(!liff.isLoggedIn()){liff.login({redirectUri:location.href});return}
     return api('api_stuEnter',liff.getIDToken(),'LIFF').then(function(r){
-      if(r.status==='ok'){S.token=r.token;S.sid=r.student_id;S.name=r.name;home()}else if(r.status==='staff')staffPage();else linkStep1();
+      if(r.status==='ok'){S.token=r.token;S.sid=r.student_id;S.name=r.name;home()}else if(r.status==='staff'){if(r.token){try{localStorage.setItem('peer_token',r.token)}catch(e){}location.replace('index.html')}else staffPage()}else linkStep1();
     });
   }).catch(function(e){setApp('<div class="card err">'+esc(e.message||e)+'</div>')});
 }
