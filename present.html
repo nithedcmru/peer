@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Peer Review · หน้าฉาย</title>
+<title>ระบบนำเสนอและประเมินงานนำเสนอ · หน้าฉาย</title>
 <script src="config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -13,7 +13,7 @@
 body{background:#0A1A3F;color:#fff;font:16px/1.5 'Noto Sans Thai',system-ui,sans-serif;overflow:hidden}
 button{font:inherit;cursor:pointer}.hide{display:none!important}.muted{opacity:.7}
 #top{position:absolute;left:0;right:0;top:0;height:52px;background:var(--navy);border-bottom:3px solid var(--orange);display:flex;align-items:center;gap:12px;padding:0 14px;z-index:5}
-#top b{font-size:17px}#top .sp{flex:1}
+#top b{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42vw;flex:0 1 auto}#top .sp{flex:1}
 .chip{border-radius:99px;padding:3px 12px;font-size:14px;font-weight:600;background:rgba(255,255,255,.15);white-space:nowrap}
 .tg{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:99px;padding:5px 14px}
 #stage{position:absolute;left:0;right:0;top:52px;bottom:0;display:flex}
@@ -80,7 +80,7 @@ function draw(){
   var d=S.d;if(!d)return;
   if(REMOTE){drawRemote();return}
   var showPanel=!d.started||(d.show_qr&&Date.now()<S.qrUntil+1);
-  var h='<div id="top"><b>Peer Review</b><span class="muted">'+esc(d.round_name)+'</span><span class="sp"></span>'+
+  var h='<div id="top"><b>ระบบนำเสนอและประเมินงานนำเสนอ</b><span class="muted">'+esc(d.round_name)+'</span><span class="sp"></span>'+
     (d.started?(S.can?'<select id="gsel" class="chip" style="border:0;color:#fff">'+groupOpts()+'</select>':'<span class="chip">กลุ่ม '+esc(d.group)+' ('+(d.index+1)+'/'+d.count+')</span>')+'<span class="chip">'+(d.scoring?'ส่งแล้ว '+d.received+'/'+d.expected:'ได้รับ '+d.received+' คน')+'</span>'+(d.scoring?'<span class="chip" style="background:var(--ok)">เปิดรับคะแนน</span>':'<span class="chip">ปิดรับคะแนน</span>'):'')+
     (d.started?'<button class="tg" id="tg">QR / รหัส</button>':'')+'</div><div id="stage">';
   if(!d.started){h+=panelHtml(true)}
