@@ -59,12 +59,16 @@ function start(){
   liff.init({liffId:LIFF_ID}).then(function(){
     if(!liff.isLoggedIn()){liff.login({redirectUri:location.href});return}
     return api('api_stuEnter',liff.getIDToken(),'LIFF').then(function(r){
-      if(r.status==='ok'){S.token=r.token;S.sid=r.student_id;S.name=r.name;home()}else linkStep1();
+      if(r.status==='ok'){S.token=r.token;S.sid=r.student_id;S.name=r.name;home()}else if(r.status==='staff')staffPage();else linkStep1();
     });
   }).catch(function(e){setApp('<div class="card err">'+esc(e.message||e)+'</div>')});
 }
+function staffPage(){
+  setApp('<div class="card" style="text-align:center"><h3>บัญชีนี้เป็นอาจารย์/บุคลากร</h3><p class="hint">หน้านี้สำหรับนักศึกษา ผู้สอนใช้งานที่หน้าผู้สอน</p><button class="btn full" id="st">ไปหน้าผู้สอน</button></div>');
+  $('st').onclick=function(){location.href='index.html'};
+}
 function linkStep1(){
-  setApp('<div class="card"><h3>ผูกบัญชีนักศึกษา</h3><p class="hint">ครั้งแรกเท่านั้น ระบบจะส่งรหัส 6 หลักไปที่อีเมลมหาวิทยาลัยของคุณ (รหัสนักศึกษา@g.cmru.ac.th)</p>'+
+  setApp('<div class="card"><h3>ลงทะเบียนใช้งาน</h3><p class="hint">ครั้งแรกเท่านั้น ระบบจะส่งรหัส 6 หลักไปที่อีเมลมหาวิทยาลัยของคุณ (รหัสนักศึกษา@g.cmru.ac.th)</p>'+
    '<div class="field"><label>รหัสนักศึกษา</label><input class="in" id="sid" inputmode="numeric" maxlength="8" autocomplete="off"><div class="hint">เลข 8 หลัก</div></div><button class="btn full" id="go">ขอรหัส</button><p style="margin:14px 0 0"><button class="lk" id="fbl">เข้าอีเมลมหาวิทยาลัยไม่ได้? ให้คะแนนด้วยรหัสห้อง</button></p></div>');
   $('fbl').onclick=fbForm;
   $('go').onclick=function(){var sid=$('sid').value.replace(/\s/g,'');
